@@ -117,12 +117,17 @@ class OpenAI:
         raise ValueError(f"OpenAI did not return valid {schema.__name__}: {last_error}")
 
 
-def validate_story(draft: StoryDraft, target_words: int, recent: list[str]) -> None:
+def validate_story(draft: StoryDraft, target_words: int, recent: list[str], theme: str = "") -> None:
     words = draft.script.split()
     if not 0.9 * target_words <= len(words) <= 1.1 * target_words:
         raise ValueError(f"Story has {len(words)} words; target is {target_words}")
     if not re.search(r"\b(I|me|my|mine|we|our)\b", draft.script, re.IGNORECASE):
         raise ValueError("Story must be first person")
+    if theme == "AITAH - Am I The Asshole":
+        if not re.match(r"\s*Am I the Asshole for\b[^.!?]+\?", draft.script, re.IGNORECASE):
+            raise ValueError("AITAH story must open with an 'Am I the Asshole for…?' question")
+        if not re.search(r"\bam I the asshole(?: for [^?]+)?\?\s*$", draft.script, re.IGNORECASE):
+            raise ValueError("AITAH story must end with an 'Am I the asshole?' question")
     normalized = set(re.findall(r"\w+", draft.summary.lower()))
     for previous in recent:
         other = set(re.findall(r"\w+", previous.lower()))
@@ -152,6 +157,13 @@ def generate_story(inputs: dict[str, Any], recent: list[str], llm: Ollama | Open
 
 
 def evaluate_story(draft: StoryDraft, inputs: dict[str, object], llm: Ollama | OpenAI) -> Evaluation:
+    aitah_guidance = (
+        "For AITAH, check that the narrator's own consequential choice creates the dilemma, both sides "
+        "have credible reasons, the story is original rather than a copied or closely retold post, "
+        "the practical outcome is clear, and the closing verdict question invites listeners to judge "
+        "without forcing a moral answer. "
+        if inputs.get("theme") == "AITAH - Am I The Asshole" else ""
+    )
     prompt = (
         "Evaluate this spoken story against its requested theme, premise, and length. Check an "
         "immediate specific hook, personal stakes, connected scenes that change the situation, "
@@ -169,6 +181,7 @@ def evaluate_story(draft: StoryDraft, inputs: dict[str, object], llm: Ollama | O
         "a specific unmet requirement; name that failure and its evidence in reasons. If all scores are at "
         "least 3, resolved=true, and the core progression is present, set pass=true. Do not reject a story "
         "solely because its closing refers to an earlier detail rather than the opening itself. "
+        f"{aitah_guidance}"
         f"Inputs: {inputs}. Story: {draft.script}. Summary: {draft.summary}. Return only JSON."
     )
     result = llm.structured(prompt, Evaluation)

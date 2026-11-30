@@ -18,6 +18,15 @@ def test_settings_defaults_and_other_validation(tmp_path: Path):
     assert client.put("/api/v1/settings", json={**settings, "theme": "other", "custom_theme": "Lost pets"}).status_code == 200
 
 
+def test_aitah_theme_is_available_in_settings_and_page(tmp_path: Path):
+    client = TestClient(create_app(tmp_path))
+    settings = client.get("/api/v1/settings").json()
+    settings["theme"] = "AITAH - Am I The Asshole"
+    assert client.put("/api/v1/settings", json=settings).status_code == 200
+    assert client.get("/api/v1/settings").json()["theme"] == settings["theme"]
+    assert '<option>AITAH - Am I The Asshole</option>' in client.get("/").text
+
+
 def test_saved_platform_selection_is_ignored_for_shared_copy(tmp_path: Path):
     with connect(tmp_path) as conn:
         conn.execute("INSERT INTO settings(key,value) VALUES('defaults',?)", ('{"theme":"family conflict","platforms":["youtube"]}',))

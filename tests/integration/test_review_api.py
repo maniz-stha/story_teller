@@ -7,6 +7,8 @@ from story_teller.service import connect, create_run
 
 
 def test_run_revision_approval_and_download_contract(tmp_path: Path):
+    (tmp_path / "clips/c").mkdir(parents=True)
+    (tmp_path / "clips/c/source.mp4").write_bytes(b"clip")
     with connect(tmp_path) as conn:
         conn.execute("INSERT INTO clips(id,path,sha256,duration,width,height) VALUES('c','clips/c/source.mp4','sha',10,320,240)")
         conn.commit()
@@ -28,6 +30,8 @@ def test_run_revision_approval_and_download_contract(tmp_path: Path):
 
 
 def test_story_approval_starts_media_only_for_current_passing_story(tmp_path: Path):
+    (tmp_path / "clips/c").mkdir(parents=True)
+    (tmp_path / "clips/c/source.mp4").write_bytes(b"clip")
     with connect(tmp_path) as conn:
         conn.execute("INSERT INTO clips(id,path,sha256,duration,width,height) VALUES('c','clips/c/source.mp4','sha',10,320,240)")
         conn.commit()
@@ -47,6 +51,8 @@ def test_story_approval_starts_media_only_for_current_passing_story(tmp_path: Pa
 
 
 def test_approved_video_download_and_shared_copy_validation(tmp_path: Path):
+    (tmp_path / "clips/c").mkdir(parents=True)
+    (tmp_path / "clips/c/source.mp4").write_bytes(b"clip")
     with connect(tmp_path) as conn:
         conn.execute("INSERT INTO clips(id,path,sha256,duration,width,height) VALUES('c','clips/c/source.mp4','sha',10,320,240)")
         conn.commit()
@@ -75,6 +81,8 @@ def test_approved_video_download_and_shared_copy_validation(tmp_path: Path):
 
 
 def test_copy_edit_claims_write_lock_before_reading_approval_state(tmp_path: Path, monkeypatch):
+    (tmp_path / "clips/c").mkdir(parents=True)
+    (tmp_path / "clips/c/source.mp4").write_bytes(b"clip")
     with connect(tmp_path) as conn:
         conn.execute("INSERT INTO clips(id,path,sha256,duration,width,height) VALUES('c','clips/c/source.mp4','sha',10,320,240)")
         conn.commit()
