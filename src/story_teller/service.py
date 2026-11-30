@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .storage import migrate, open_db, resolve_artifact
 
-THEMES = ("workplace drama", "family conflict", "everyday mystery", "betrayal", "wholesome surprise")
+THEMES = ("workplace drama", "family conflict", "everyday mystery", "betrayal", "wholesome surprise", "AITAH - Am I The Asshole")
 MODELS = {
     "ollama": ("qwen3:4b-instruct", "gemma4:12b"),
     "openai": ("gpt-6-luna", "gpt-6.1-terra"),
@@ -84,6 +84,7 @@ TONE_BY_THEME = {
     "everyday mystery": "suspenseful, believable",
     "betrayal": "tense, emotionally engaging",
     "wholesome surprise": "warm, believable, emotionally engaging",
+    "AITAH - Am I The Asshole": "conflicted, believable, emotionally engaging",
 }
 
 
@@ -272,7 +273,7 @@ def sync_clips(conn: sqlite3.Connection, root: Path) -> None:
     folder.mkdir(parents=True, exist_ok=True)
     known = {row["path"] for row in conn.execute("SELECT path FROM clips")}
     for relative in known:
-        if relative.startswith("clips/library/") and not (folder / Path(relative).name).is_file():
+        if not resolve_artifact(root, relative).is_file() or (relative.startswith("clips/library/") and not (folder / Path(relative).name).is_file()):
             conn.execute("UPDATE clips SET active=0 WHERE path=?", (relative,))
     for path in folder.iterdir():
         if not path.is_file() or path.is_symlink() or path.suffix.lower() not in {".mp4", ".mov", ".mkv", ".webm"}:

@@ -42,7 +42,7 @@ All listed fields can be edited in saved settings and overridden for a run. Save
 
 | Field | Phase-one behavior and default |
 | --- | --- |
-| Theme | Randomly pick from **workplace drama, family conflict, everyday mystery, betrayal, wholesome surprise**. The user can choose any of those or enter **other** with a custom theme. Never pick `other` randomly. |
+| Theme | Randomly pick from **workplace drama, family conflict, everyday mystery, betrayal, wholesome surprise, AITAH - Am I The Asshole**. The user can choose any of those or enter **other** with a custom theme. Never pick `other` randomly. |
 | Target narration duration | 90 seconds. |
 | Narration speed | Target 260 spoken words per minute by default. This informs the script word budget and final audio duration; measure the produced audio before rendering. |
 | Tone | Determined by the chosen theme, aiming for suspenseful, believable, emotionally engaging writing where appropriate. User may override it. |
@@ -57,6 +57,8 @@ All listed fields can be edited in saved settings and overridden for a run. Save
 The earlier examples of moral dilemmas and short suspense are writing guidance, not additional theme values. At 90 seconds and 260 words per minute, the initial script target is approximately 390 spoken words; allow a 10% script-length tolerance. The final audio duration is authoritative.
 
 The story opens with a specific question, develops curiosity through connected changes, and earns a concrete payoff. The writer varies the opening, turning point, and resolution against recent stories without following a fixed scene count or beat schedule. Tension and consequences fit the selected theme; wholesome stories and mysteries do not require an antagonist. It should be complete, believable, and written for listening in short paragraphs. The writer returns a story title, narration, word count, estimated duration, and a continuity note; the app measures the count and duration from the final narration text. The full writing rubric is in [`story_prompt.txt`](../src/story_teller/story_prompt.txt).
+
+For AITAH, the original fictional narration begins “Am I the Asshole for…” and ends by asking listeners whether the narrator was the asshole for the specific choice. The plot resolves the practical outcome but leaves room for a moral verdict, with credible reasons on both sides. This narration question is specific to AITAH; other themes keep engagement questions in posting copy.
 
 ## 5. End-to-end workflow
 

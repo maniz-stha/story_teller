@@ -134,3 +134,51 @@ def test_evaluator_checks_developing_curiosity_without_rigid_beats():
 def test_story_word_count_uses_spoken_words_not_apostrophe_fragments():
     draft = StoryDraft(script=("I don’t know why she left. " * 15).strip(), summary="A colleague suddenly leaves.", narrator="female")
     validate_story(draft, target_words=90, recent=[])
+
+
+def test_aitah_story_requires_question_at_both_ends_only_for_aitah():
+    middle = "I told my sister I could not pay for her trip. " * 8
+    complete = StoryDraft(script=f"Am I the Asshole for refusing to pay? {middle}So, am I the asshole for refusing?", summary="A sibling refuses to pay for a trip.", narrator="female")
+    target = len(complete.script.split())
+    validate_story(complete, target, [], theme="AITAH - Am I The Asshole")
+    without_hook = complete.model_copy(update={"script": complete.script.replace("Am I the Asshole for refusing to pay? ", "I refused to pay. ", 1)})
+    with pytest.raises(ValueError, match="open with"):
+        validate_story(without_hook, target, [], theme="AITAH - Am I The Asshole")
+    hook_without_question = complete.model_copy(update={"script": complete.script.replace("Am I the Asshole for refusing to pay? ", "Am I the Asshole for refusing to pay. ", 1)})
+    with pytest.raises(ValueError, match="open with"):
+        validate_story(hook_without_question, target, [], theme="AITAH - Am I The Asshole")
+    without_close = complete.model_copy(update={"script": complete.script.replace("So, am I the asshole for refusing?", "I still wonder about it.")})
+    with pytest.raises(ValueError, match="end with"):
+        validate_story(without_close, target, [], theme="AITAH - Am I The Asshole")
+    validate_story(without_close, target, [], theme="family conflict")
+
+
+def test_aitah_writer_and_evaluator_require_original_balanced_dilemma():
+    draft = StoryDraft(script="Am I the Asshole for refusing to pay? " + "I refused to pay for my sister's trip. " * 8 + "So, am I the asshole?", summary="A sibling refuses to pay for a trip.", narrator="female")
+
+    class Writer:
+        def structured(self, prompt, schema):
+            assert "Am I the Asshole for" in prompt
+            assert "both sides" in prompt
+            assert "original" in prompt.lower()
+            assert "end by asking" in prompt
+            assert "only for AITAH" in prompt
+            return StoryOutput(title="The trip", narration=draft.script, word_count=90, estimated_duration_seconds=21, continuity_note=draft.summary, narrator="female")
+
+    class Evaluator:
+        def structured(self, prompt, schema):
+            assert "AITAH" in prompt
+            assert "both sides" in prompt
+            assert "closing verdict question" in prompt
+            return Evaluation.model_validate({"pass": True, "hook": 4, "coherence": 4, "ending": 4, "resolved": True, "reasons": []})
+
+    inputs = {"theme": "AITAH - Am I The Asshole", "target_duration": 90, "narration_speed": 260}
+    generate_story(inputs, [], Writer())
+    assert evaluate_story(draft, inputs, Evaluator()).passed
+
+    class OtherEvaluator:
+        def structured(self, prompt, schema):
+            assert "closing verdict question" not in prompt
+            return Evaluation.model_validate({"pass": True, "hook": 4, "coherence": 4, "ending": 4, "resolved": True, "reasons": []})
+
+    assert evaluate_story(draft, {"theme": "family conflict"}, OtherEvaluator()).passed

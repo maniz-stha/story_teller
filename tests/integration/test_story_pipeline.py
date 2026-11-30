@@ -1,3 +1,4 @@
+import hashlib
 import json
 from pathlib import Path
 
@@ -29,12 +30,41 @@ def test_writing_and_evaluation_persist_version(tmp_path: Path, monkeypatch):
         assert saved["story"].startswith("I found")
         assert '"pass":true' in saved["evaluation_json"]
         assert json.loads(saved["model_info_json"])["writer"] == "ollama/gemma4:12b"
-        assert json.loads(saved["model_info_json"])["writer_prompt"] == 5
-        assert json.loads(saved["model_info_json"])["evaluation_prompt"] == 4
+        assert json.loads(saved["model_info_json"])["writer_prompt"] == 6
+        assert json.loads(saved["model_info_json"])["evaluation_prompt"] == 5
         assert json.loads(saved["model_info_json"])["story_title"] == "The hidden letter"
         assert json.loads(saved["model_info_json"])["word_count"] == 390
         assert json.loads(saved["model_info_json"])["estimated_duration_seconds"] == 90
         assert json.loads(saved["model_info_json"])["evaluator"] == "ollama/gemma4:12b"
+
+
+def test_render_retry_uses_byte_identical_managed_clip_when_original_is_missing(tmp_path: Path, monkeypatch):
+    checksum = hashlib.sha256(b"same video").hexdigest()
+    with connect(tmp_path) as conn:
+        conn.execute("INSERT INTO clips(id,path,sha256,duration,width,height) VALUES('missing','clips/missing/source.mp4',?,10,320,240)", (checksum,))
+        conn.execute("INSERT INTO clips(id,path,sha256,duration,width,height) VALUES('copy','clips/library/copy.mp4',?,10,320,240)", (checksum,))
+        conn.commit()
+        copy = tmp_path / "clips/library/copy.mp4"
+        copy.parent.mkdir(parents=True)
+        copy.write_bytes(b"same video")
+        run_id = create_run(conn, {}, 1, clip_id="missing")
+        run = conn.execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone()
+        revision = conn.execute("SELECT * FROM revisions WHERE id=?", (run["current_revision_id"],)).fetchone()
+        captions = tmp_path / "runs" / run_id / "revisions/1/captions.json"
+        captions.parent.mkdir(parents=True)
+        captions.write_text('[{"text":"I found it","start":0,"end":1}]')
+        conn.execute("UPDATE revisions SET audio_path=?,captions_path=? WHERE id=?", (f"runs/{run_id}/revisions/1/narration.wav", f"runs/{run_id}/revisions/1/captions.json", revision["id"]))
+        conn.commit()
+        seen = []
+        monkeypatch.setattr("story_teller.pipeline.render_video", lambda clip, *args: seen.append(clip))
+
+        run_stage("rendering", conn, tmp_path, run, revision)
+
+        assert seen == [copy]
+        assert conn.execute("SELECT video_path FROM revisions WHERE id=?", (revision["id"],)).fetchone()[0].endswith("preview.mp4")
+        copy.write_bytes(b"changed video")
+        with pytest.raises(ValueError, match="Background clip is missing"):
+            run_stage("rendering", conn, tmp_path, run, revision)
 
 
 def test_rejected_story_stops_before_narration_and_keeps_feedback(tmp_path: Path, monkeypatch):

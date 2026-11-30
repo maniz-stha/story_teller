@@ -1,3 +1,4 @@
+import hashlib
 import json
 import sqlite3
 from dataclasses import asdict
@@ -43,7 +44,7 @@ def run_stage(stage: str, conn: sqlite3.Connection, root: Path, run: sqlite3.Row
         recent = [row[0] for row in conn.execute("SELECT v.summary FROM revisions v JOIN runs r ON r.approved_revision_id=v.id WHERE v.summary IS NOT NULL ORDER BY r.updated_at DESC LIMIT 20")]
         assert llm is not None
         draft = generate_story(inputs, recent, llm, note=_story_note(conn, revision))
-        metadata = {"writer": choice, "writer_prompt": 5, "story_title": draft.title, "word_count": len(draft.script.split()), "estimated_duration_seconds": len(draft.script.split()) * 60 / int(inputs["narration_speed"])}
+        metadata = {"writer": choice, "writer_prompt": 6, "story_title": draft.title, "word_count": len(draft.script.split()), "estimated_duration_seconds": len(draft.script.split()) * 60 / int(inputs["narration_speed"])}
         conn.execute("UPDATE revisions SET story=?,summary=?,narrator=?,model_info_json=? WHERE id=?", (draft.script, draft.summary, draft.narrator, json.dumps(metadata), revision["id"]))
         conn.commit()
     elif stage == "evaluating":
@@ -51,11 +52,11 @@ def run_stage(stage: str, conn: sqlite3.Connection, root: Path, run: sqlite3.Row
         metadata = json.loads(revision["model_info_json"] or "{}")
         draft = StoryDraft(script=revision["story"], summary=revision["summary"], narrator=revision["narrator"], title=metadata.get("story_title"))
         assert llm is not None
-        metadata.update({"evaluator": choice, "evaluation_prompt": 4})
+        metadata.update({"evaluator": choice, "evaluation_prompt": 5})
         for retry in range(3):
             try:
                 target_words = round(int(inputs["target_duration"]) * int(inputs["narration_speed"]) / 60)
-                validate_story(draft, target_words, recent)
+                validate_story(draft, target_words, recent, inputs["theme"])
             except ValueError as exc:
                 passed = False
                 reasons = [str(exc)]
@@ -89,10 +90,20 @@ def run_stage(stage: str, conn: sqlite3.Connection, root: Path, run: sqlite3.Row
         conn.execute("UPDATE revisions SET captions_path=? WHERE id=?", (f"{rel_dir}/captions.json", revision["id"]))
         conn.commit()
     elif stage == "rendering":
-        clip = conn.execute("SELECT path FROM clips WHERE id=?", (run["clip_id"],)).fetchone()
+        clip = conn.execute("SELECT path,sha256 FROM clips WHERE id=?", (run["clip_id"],)).fetchone()
+        source = resolve_artifact(root, clip["path"])
+        if not source.is_file():
+            for candidate in conn.execute("SELECT path FROM clips WHERE sha256=?", (clip["sha256"],)):
+                source = resolve_artifact(root, candidate["path"])
+                if source.is_file():
+                    with source.open("rb") as file:
+                        if hashlib.file_digest(file, "sha256").hexdigest() == clip["sha256"]:
+                            break
+            else:
+                raise ValueError("Background clip is missing; no matching copy is available")
         cues = [CaptionCue(**cue) for cue in json.loads(resolve_artifact(root, revision["captions_path"]).read_text())]
         output = directory / "preview.mp4"
-        render_video(resolve_artifact(root, clip[0]), resolve_artifact(root, revision["audio_path"]), cues, revision["placement"], output)
+        render_video(source, resolve_artifact(root, revision["audio_path"]), cues, revision["placement"], output)
         conn.execute("UPDATE revisions SET video_path=? WHERE id=?", (f"{rel_dir}/preview.mp4", revision["id"]))
         conn.commit()
     elif stage == "copy":

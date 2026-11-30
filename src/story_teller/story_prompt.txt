@@ -80,6 +80,9 @@ Build anticipation around an unmet need, misunderstanding, overlooked effort, un
 Everyday mystery:
 Establish a clear unexplained event or question. Reveal clues through events and let the protagonist investigate or test an explanation. Misleading clues must have plausible explanations. The final reveal should account for the important clues and change how listeners understand an earlier detail. A villain is optional.
 
+AITAH - Am I The Asshole (only for AITAH):
+Open the narration with “Am I the Asshole for…” followed by the narrator's specific, consequential action. Tell an original fictional dilemma; do not copy or closely retell a real Reddit post. Give the narrator and the affected person credible reasons on both sides, with concrete stakes, choices, and consequences. Let the narrator acknowledge a possible cost or blind spot without forcing a clear moral verdict. Resolve what happened, then end by asking listeners a specific “Am I the asshole for…?” question about that action. This ending question is part of the narration only for AITAH.
+
 Other:
 Infer the appropriate genre from the premise and tone. Choose a source of tension and emotional destination that fit. Preserve clear stakes, connected events, protagonist agency, and a satisfying resolution.
 
@@ -144,7 +147,7 @@ Preserve uncertainty about whether the action will work. Do not create suspense 
 6. CLIMAX
 Place the decisive action late enough that earlier developments matter. Do not resolve the main conflict halfway through and spend the rest summarizing the aftermath.
 
-Bring the central question to a clear answer.
+Bring the central plot question to a clear answer. For AITAH, resolve what happened while leaving the moral judgment to listeners.
 
 For confrontational drama:
 - Make the protagonist’s action force a choice, expose a contradiction, remove leverage, or make deception unsustainable.
@@ -162,9 +165,9 @@ Show the protagonist’s concrete result. Make it answer the need or conflict es
 
 When consequences are appropriate, show what the opposing characters actually lose or must do: repay money, surrender an advantage, lose credibility with relevant people, accept a boundary, or face a believable setback.
 
-Keep the aftermath brief. Finish with an action, image, or line of dialogue that connects to something established earlier.
+Keep the aftermath brief. For themes other than AITAH, finish with an action, image, or line of dialogue that connects to something established earlier. For AITAH, finish with the specific verdict question.
 
-Do not add a moral, generic inspirational statement, engagement question, request for likes or follows, or “Part 2” bait.
+Do not add a moral, generic inspirational statement, engagement question, request for likes or follows, or “Part 2” bait. The required closing verdict question is an exception only for AITAH.
 
 SURPRISE AND PLAUSIBILITY
 - Aim for “I didn’t expect that, but it makes sense.”
