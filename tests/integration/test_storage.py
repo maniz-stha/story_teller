@@ -11,7 +11,7 @@ def test_migration_persists_and_enforces_foreign_keys(tmp_path: Path):
     conn = open_db(path)
     migrate(conn)
     migrate(conn)
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 3
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 4
     assert "model_info_json" in {row[1] for row in conn.execute("PRAGMA table_info(revisions)")}
     assert "story_approved_revision_id" in {row[1] for row in conn.execute("PRAGMA table_info(runs)")}
     assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
@@ -42,7 +42,7 @@ def test_migration_upgrades_existing_version_one_without_losing_rows(tmp_path: P
     conn.execute("INSERT INTO settings(key,value) VALUES('defaults','{}')")
     conn.commit()
     migrate(conn)
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 3
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 4
     assert conn.execute("SELECT value FROM settings WHERE key='defaults'").fetchone()[0] == "{}"
 
 

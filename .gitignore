@@ -1,5 +1,7 @@
 .venv/
 .env
+youtube-token.json
+youtube-token.tmp
 __pycache__/
 .pytest_cache/
 .mypy_cache/
