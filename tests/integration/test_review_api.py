@@ -102,7 +102,7 @@ def test_copy_edit_claims_write_lock_before_reading_approval_state(tmp_path: Pat
     monkeypatch.setattr("story_teller.api.connect", traced_connect)
     copy = {"title": "A short title", "caption": "A short caption. What would you do?", "hashtags": ["#story"], "pinned_comment": "Would you keep the secret?"}
     assert client.put(f"/api/v1/runs/{run_id}/revisions/1/posting-copy", json=copy).status_code == 200
-    assert client.get(f"/api/v1/runs/{run_id}/revisions/1").json()["posting_copy"] == copy
+    assert client.get(f"/api/v1/runs/{run_id}/revisions/1").json()["posting_copy"] == {**copy, "title": "[Full-Story] A short title"}
     first_read = next(i for i, sql in enumerate(statements) if "SELECT r.status" in sql)
     assert any("BEGIN IMMEDIATE" in sql for sql in statements[:first_read])
 
@@ -127,4 +127,4 @@ def test_older_platform_copy_is_read_as_one_copy(tmp_path: Path):
         run_id = create_run(conn, {}, 1)
         conn.execute("UPDATE revisions SET posting_copy_json=? WHERE id=(SELECT current_revision_id FROM runs WHERE id=?)", ('{"youtube":{"title":"Old title","caption":"Old caption","hashtags":["#story"]}}', run_id))
         conn.commit()
-    assert TestClient(create_app(tmp_path)).get(f"/api/v1/runs/{run_id}/revisions/1").json()["posting_copy"]["title"] == "Old title"
+    assert TestClient(create_app(tmp_path)).get(f"/api/v1/runs/{run_id}/revisions/1").json()["posting_copy"]["title"] == "[Full-Story] Old title"

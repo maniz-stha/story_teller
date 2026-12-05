@@ -1,10 +1,11 @@
-import os
 import re
 from pathlib import Path
 from typing import Any, Literal, TypeVar
 
 import httpx
 from pydantic import BaseModel, ConfigDict, Field
+
+from .config import local_secret
 
 
 class StoryDraft(BaseModel):
@@ -60,15 +61,7 @@ class Ollama:
 
 
 def openai_api_key() -> str | None:
-    if key := os.environ.get("OPENAI_API_KEY", "").strip():
-        return key
-    for dotenv in (Path(__file__).resolve().parents[2] / ".env", Path.cwd() / ".env"):
-        if dotenv.is_file():
-            for line in dotenv.read_text(encoding="utf-8").splitlines():
-                name, _, value = line.partition("=")
-                if name.strip() == "OPENAI_API_KEY":
-                    return value.strip().strip('"\'') or None
-    return None
+    return local_secret("OPENAI_API_KEY", Path(__file__).resolve().parents[2] / ".env")
 
 
 class OpenAI:

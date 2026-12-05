@@ -3,11 +3,13 @@ import re
 import secrets
 from pathlib import Path
 
+import httpx
 from fastapi import APIRouter, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from pydantic import BaseModel, Field, ValidationError
 
-from .posting import PostingCopy
+from . import youtube
+from .posting import PostingCopy, full_story_title
 from .service import (
     MODELS,
     Settings,
@@ -39,8 +41,43 @@ class ApprovalRequest(BaseModel):
     revision_no: int
 
 
+class PublishRequest(ApprovalRequest):
+    privacy: str = Field(default="public", pattern="^(public|unlisted|private)$")
+
+
 def router(root: Path) -> APIRouter:
     api = APIRouter(prefix="/api/v1")
+    oauth_states: set[str] = set()
+
+    @api.get("/youtube/status")
+    def youtube_status() -> dict[str, bool]:
+        try:
+            youtube.credentials()
+            configured = True
+        except ValueError:
+            configured = False
+        return {"configured": configured, "connected": configured and youtube.token_path(root).is_file()}
+
+    @api.get("/youtube/connect")
+    def youtube_connect() -> RedirectResponse:
+        try:
+            state = secrets.token_urlsafe(32)
+            url = youtube.authorization_url(state)
+        except ValueError as exc:
+            raise HTTPException(409, detail={"code": "youtube_not_configured", "message": str(exc)}) from exc
+        oauth_states.add(state)
+        return RedirectResponse(url)
+
+    @api.get("/youtube/callback")
+    def youtube_callback(state: str = "", code: str = "") -> RedirectResponse:
+        if state not in oauth_states or not code:
+            raise HTTPException(400, detail={"code": "invalid_oauth_callback", "message": "Invalid Google authorization response"})
+        oauth_states.remove(state)
+        try:
+            youtube.save_refresh_token(root, code)
+        except (ValueError, KeyError, httpx.HTTPError) as exc:
+            raise HTTPException(502, detail={"code": "youtube_connection_failed", "message": "Google authorization failed; retry connection"}) from exc
+        return RedirectResponse("/?youtube=connected")
 
     @api.get("/models")
     def list_models() -> list[dict[str, str]]:
@@ -133,7 +170,12 @@ def router(root: Path) -> APIRouter:
                 result[field.removesuffix("_json")] = json.loads(result.pop(field)) if result[field] else None
             copy = result["posting_copy"]
             if isinstance(copy, dict) and "title" not in copy:
-                result["posting_copy"] = next(iter(copy.values()), None)
+                copy = next(iter(copy.values()), None)
+                result["posting_copy"] = copy
+            if isinstance(copy, dict) and isinstance(copy.get("title"), str):
+                copy["title"] = full_story_title(copy["title"])
+            publication = conn.execute("SELECT status,privacy,video_id FROM publications WHERE revision_id=?", (row["id"],)).fetchone()
+            result["youtube_publication"] = dict(publication) if publication else None
             return result
 
     @api.post("/runs/{run_id}/revisions", status_code=202)
@@ -173,6 +215,67 @@ def router(root: Path) -> APIRouter:
             except ValueError as exc:
                 raise HTTPException(409, detail={"code": "approval_conflict", "message": str(exc)}) from exc
         return {"status": "approved"}
+
+    @api.post("/runs/{run_id}/publish/youtube")
+    def publish_youtube(run_id: str, request: PublishRequest) -> dict[str, str]:
+        with connect(root) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute(
+                "SELECT r.approved_revision_id,v.id,v.video_path,v.posting_copy_json,p.status,p.session_url,p.video_id "
+                "FROM runs r JOIN revisions v ON v.run_id=r.id AND v.number=? "
+                "LEFT JOIN publications p ON p.revision_id=v.id WHERE r.id=?",
+                (request.revision_no, run_id),
+            ).fetchone()
+            if not row or row["approved_revision_id"] != row["id"] or not row["video_path"]:
+                raise HTTPException(409, detail={"code": "not_approved", "message": "Approve this video before publishing"})
+            if row["status"] == "published":
+                return {"status": "published", "url": f"https://www.youtube.com/watch?v={row['video_id']}"}
+            if row["status"] == "uploading":
+                saved_privacy = conn.execute("SELECT privacy FROM publications WHERE revision_id=?", (row["id"],)).fetchone()[0]
+                if saved_privacy != request.privacy:
+                    raise HTTPException(409, detail={"code": "privacy_conflict", "message": "Resume with the original visibility choice"})
+            if row["status"] in ("starting", "uncertain"):
+                raise HTTPException(409, detail={"code": "upload_uncertain", "message": "Upload outcome is uncertain; check YouTube Studio before trying again"})
+            if row["status"] == "uploading" and row["session_url"]:
+                session = row["session_url"]
+            else:
+                if not youtube.token_path(root).is_file():
+                    raise HTTPException(409, detail={"code": "youtube_not_connected", "message": "Connect YouTube first"})
+                copy_data = json.loads(row["posting_copy_json"] or "null")
+                if isinstance(copy_data, dict) and "title" not in copy_data:
+                    copy_data = next(iter(copy_data.values()), None)
+                try:
+                    copy = PostingCopy.model_validate(copy_data)
+                except ValidationError as exc:
+                    raise HTTPException(409, detail={"code": "missing_copy", "message": "Valid posting copy is required"}) from exc
+                conn.execute("INSERT INTO publications(revision_id,privacy,status) VALUES(?,?,'starting')", (row["id"], request.privacy))
+                session = None
+            path = resolve_artifact(root, row["video_path"])
+            if not path.is_file():
+                raise HTTPException(404, detail={"code": "video_missing", "message": "Video file is missing"})
+            conn.commit()
+        if session is None:
+            try:
+                description = " ".join((copy.caption, *copy.hashtags))
+                session = youtube.start_upload(root, path, copy.title, description, request.privacy)
+            except (ValueError, KeyError, OSError, httpx.HTTPError) as exc:
+                with connect(root) as conn:
+                    conn.execute("DELETE FROM publications WHERE revision_id=? AND status='starting'", (row["id"],))
+                    conn.commit()
+                raise HTTPException(502, detail={"code": "youtube_upload_failed", "message": "Could not start YouTube upload; check the account and reconnect if needed"}) from exc
+            with connect(root) as conn:
+                conn.execute("UPDATE publications SET status='uploading',session_url=?,updated_at=CURRENT_TIMESTAMP WHERE revision_id=?", (session, row["id"]))
+                conn.commit()
+        try:
+            video_id = youtube.finish_upload(root, path, session)
+        except (ValueError, KeyError, OSError, httpx.HTTPError) as exc:
+            raise HTTPException(502, detail={"code": "youtube_upload_failed", "message": "YouTube upload interrupted; retry to resume"}) from exc
+        if not video_id:
+            return {"status": "uploading", "url": ""}
+        with connect(root) as conn:
+            conn.execute("UPDATE publications SET status='published',video_id=?,error=NULL,updated_at=CURRENT_TIMESTAMP WHERE revision_id=?", (video_id, row["id"]))
+            conn.commit()
+        return {"status": "published", "url": f"https://www.youtube.com/watch?v={video_id}"}
 
     @api.post("/runs/{run_id}/approve-story", status_code=202)
     def approve_story_review(run_id: str, request: ApprovalRequest) -> dict[str, str]:

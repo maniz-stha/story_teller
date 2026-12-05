@@ -107,11 +107,11 @@ def run_stage(stage: str, conn: sqlite3.Connection, root: Path, run: sqlite3.Row
         conn.execute("UPDATE revisions SET video_path=? WHERE id=?", (f"{rel_dir}/preview.mp4", revision["id"]))
         conn.commit()
     elif stage == "copy":
-        draft = StoryDraft(script=revision["story"], summary=revision["summary"], narrator=revision["narrator"])
+        metadata = json.loads(revision["model_info_json"] or "{}")
+        draft = StoryDraft(script=revision["story"], summary=revision["summary"], narrator=revision["narrator"], title=metadata.get("story_title"))
         assert llm is not None
         copy = generate_posting_copy(draft, llm)
-        metadata = json.loads(revision["model_info_json"] or "{}")
-        metadata.update({"posting": choice, "posting_prompt": 3})
+        metadata.update({"posting": choice, "posting_prompt": 4})
         conn.execute("UPDATE revisions SET posting_copy_json=?,model_info_json=? WHERE id=?", (copy.model_dump_json(), json.dumps(metadata), revision["id"]))
         conn.commit()
     else:

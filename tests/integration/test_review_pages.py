@@ -13,6 +13,37 @@ def test_review_page_exposes_workflow_controls(tmp_path: Path):
         assert label in response.text
 
 
+def test_youtube_connection_control_is_visible_without_credentials(tmp_path: Path):
+    html = TestClient(create_app(tmp_path)).get("/").text
+    assert 'id="connect-youtube" href="/api/v1/youtube/connect"' in html
+    script = r"""
+const fs = require('fs'); const vm = require('vm'); const assert = require('assert');
+const source = fs.readFileSync('src/story_teller/static/app.js','utf8').split('Promise.all([request')[0];
+const elements = new Map();
+function element(id) { if (!elements.has(id)) elements.set(id,{textContent:'',hidden:false}); return elements.get(id); }
+const context = vm.createContext({document:{querySelector:element},window:{addEventListener(){}},setInterval(){},fetch:async()=>({ok:true,status:200,json:async()=>({configured:false,connected:false})})});
+vm.runInContext(source,context);
+vm.runInContext('youtubeStatus()',context).then(()=>{assert.equal(element('#connect-youtube').hidden,false);assert.match(element('#youtube-connection').textContent,/credentials/i);let prevented=false;element('#connect-youtube').onclick({preventDefault(){prevented=true}});assert.equal(prevented,true);assert.match(element('#notice').textContent,/YOUTUBE_CLIENT_ID/)}).catch(error=>{console.error(error);process.exitCode=1});
+"""
+    result = subprocess.run(["node", "-e", script], check=False, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+
+
+def test_youtube_visibility_defaults_per_run_and_keeps_explicit_choice():
+    script = r"""
+const fs = require('fs'); const vm = require('vm'); const assert = require('assert');
+const source = fs.readFileSync('src/story_teller/static/app.js','utf8').split('Promise.all([request')[0];
+const elements = new Map();
+function element(id) { if (!elements.has(id)) elements.set(id,{textContent:'',value:'',disabled:false,replaceChildren(){},removeAttribute(){},load(){}}); return elements.get(id); }
+let status = 'awaiting_review';
+const context = vm.createContext({document:{querySelector:element},Option:function(label,value){return {label,value}},window:{addEventListener(){}},setInterval(){},fetch:async url=>({ok:true,status:200,json:async()=>url.endsWith('/revisions/1') ? {story:'Story',summary:'Summary',model_info:{},evaluation:{reasons:[]},posting_copy:null,youtube_publication:null} : url.endsWith('/runs') ? [] : {status,revisions:[{id:'rev',number:1}],approved_revision_id:null}})});
+vm.runInContext(source,context); vm.runInContext("currentRun='first'",context);
+(async()=>{await vm.runInContext('refresh()',context);assert.equal(element('#youtube-privacy').value,'public');element('#youtube-privacy').value='private';status='approved';await vm.runInContext('refresh()',context);assert.equal(element('#youtube-privacy').value,'private');vm.runInContext("currentRun='second';currentRevision=null",context);await vm.runInContext('refresh()',context);assert.equal(element('#youtube-privacy').value,'public');})().catch(error=>{console.error(error);process.exitCode=1});
+"""
+    result = subprocess.run(["node", "-e", script], check=False, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+
+
 def test_story_review_enables_only_story_approval(tmp_path: Path):
     html = TestClient(create_app(tmp_path)).get("/").text
     assert 'id="approve-story"' in html

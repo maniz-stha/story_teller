@@ -5,6 +5,8 @@ let currentRevision = null;
 let shownVideo = '';
 let shownStatus = null;
 let submitting = false;
+let youtubeConnected = false;
+let youtubeConfigured = false;
 function notice(message) { $('#notice').textContent = message; }
 async function request(path, options = {}) {
   const response = await fetch(api + path, options);
@@ -87,6 +89,7 @@ async function refresh() {
   $('#status').textContent = `Status: ${run.status}${run.error ? ' · ' + run.error : ''}`;
   const revision = run.revisions.at(-1);
   if (revision && (currentRevision !== revision.number || run.status !== shownStatus || run.status === 'awaiting_review' && !shownVideo)) {
+    const newRevision = currentRevision !== revision.number;
     currentRevision = revision.number;
     const detail = await request(`/runs/${currentRun}/revisions/${currentRevision}`);
     $('#story-title').textContent = detail.model_info?.story_title || '';
@@ -96,6 +99,12 @@ async function refresh() {
     $('#evaluation').textContent = (detail.evaluation?.reasons || []).join(' • ');
     shownStatus = run.status;
     $('#copy').replaceChildren(...(detail.posting_copy ? [copyEditor(detail.posting_copy)] : []));
+    const publication = detail.youtube_publication;
+    $('#youtube-result').textContent = publication?.status === 'published'
+      ? `Published: https://www.youtube.com/watch?v=${publication.video_id}`
+      : publication?.status === 'uploading' ? 'Upload interrupted. Use Publish to resume with the same visibility.'
+      : publication?.status === 'uncertain' ? 'Upload outcome uncertain. Check YouTube Studio before another attempt.' : '';
+    if (newRevision || publication?.privacy) $('#youtube-privacy').value = publication?.privacy || 'public';
     if (run.status === 'awaiting_review' || run.status === 'approved') {
       shownVideo = `${currentRun}-${currentRevision}`;
       $('#video').src = `${api}/runs/${currentRun}/video?preview=${Date.now()}`;
@@ -113,6 +122,33 @@ async function refresh() {
   $('#delete-run').disabled = !['failed', 'awaiting_story_approval', 'awaiting_review', 'approved'].includes(run.status);
   $('#download').href = run.approved_revision_id ? `${api}/runs/${currentRun}/video?download=true` : '#';
   $('#download').textContent = run.approved_revision_id && run.status !== 'approved' ? 'Download previous approved video' : 'Download approved video';
+  $('#publish-youtube').disabled = !youtubeConnected || run.status !== 'approved' || run.approved_revision_id !== revision?.id || $('#youtube-result').textContent.startsWith('Published:');
+}
+async function youtubeStatus() {
+  const status = await request('/youtube/status');
+  youtubeConfigured = status.configured;
+  youtubeConnected = status.connected;
+  $('#youtube-connection').textContent = status.connected ? 'YouTube token saved. Reconnect if access has expired.' : status.configured ? 'Connect your YouTube channel before publishing.' : 'Set YouTube client credentials in .env or the server environment before connecting.';
+  $('#connect-youtube').textContent = status.connected ? 'Reconnect YouTube' : 'Connect YouTube';
+}
+$('#connect-youtube').onclick = event => {
+  if (!youtubeConfigured) {
+    event.preventDefault();
+    notice('Set YOUTUBE_CLIENT_ID and YOUTUBE_CLIENT_SECRET in the project .env file or server environment, then refresh this page.');
+  }
+};
+async function publishYoutube() {
+  $('#publish-youtube').disabled = true;
+  $('#youtube-result').textContent = 'Uploading to YouTube…';
+  try {
+    const result = await request(`/runs/${currentRun}/publish/youtube`, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({revision_no:currentRevision,privacy:$('#youtube-privacy').value})});
+    $('#youtube-result').textContent = result.status === 'published' ? `Published: ${result.url}` : 'Upload in progress. Use Publish to resume.';
+  } catch (error) {
+    $('#youtube-result').textContent = error.message;
+    throw error;
+  } finally {
+    $('#publish-youtube').disabled = $('#youtube-result').textContent.startsWith('Published:');
+  }
 }
 async function act(action) { try { await action(); notice('Saved.'); } catch (error) { notice(error.message); } }
 $('#save').onclick = () => act(async () => { await request('/settings', {method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload())}); });
@@ -131,7 +167,7 @@ $('#generate').onclick = async () => {
     }
     const run = await request('/runs', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({overrides:payload(),clip_id:clipId})});
     $('#run-clip').value = '';
-    currentRun = run.id; currentRevision = null; shownVideo = ''; shownStatus = null;
+    currentRun = run.id; currentRevision = null; shownVideo = ''; shownStatus = null; $('#publish-on-approve').checked = false;
     await refresh();
     notice('Video queued.');
   } catch (error) { notice(error.message); }
@@ -142,12 +178,13 @@ $('#refresh-clips').onclick = () => act(clips);
 window.addEventListener('focus', () => clips().catch(error => notice(error.message)));
 $('#library-clip').onchange = () => { if ($('#library-clip').value) $('#run-clip').value = ''; };
 $('#run-clip').onchange = () => { if ($('#run-clip').files.length) $('#library-clip').value = ''; };
-$('#runs').onchange = () => { currentRun = $('#runs').value; currentRevision = null; shownVideo = ''; shownStatus = null; act(refresh); };
+$('#runs').onchange = () => { currentRun = $('#runs').value; currentRevision = null; shownVideo = ''; shownStatus = null; $('#publish-on-approve').checked = false; act(refresh); };
 async function revise(kind, note) { await request(`/runs/${currentRun}/revisions`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind,note})}); currentRevision = null; shownVideo = ''; shownStatus = null; await refresh(); }
 $('#revise-story').onclick = () => act(() => revise('story',$('#story-note').value));
 $('#revise-position').onclick = () => act(() => revise('subtitle_position',$('#position-note').value));
 $('#approve-story').onclick = () => act(async () => { await request(`/runs/${currentRun}/approve-story`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({revision_no:currentRevision})}); await refresh(); });
-$('#approve').onclick = () => act(async () => { await request(`/runs/${currentRun}/approve`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({revision_no:currentRevision})}); await refresh(); });
+$('#approve').onclick = () => act(async () => { await request(`/runs/${currentRun}/approve`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({revision_no:currentRevision})}); await refresh(); if ($('#publish-on-approve').checked) await publishYoutube(); });
+$('#publish-youtube').onclick = () => act(publishYoutube);
 $('#retry').onclick = () => act(async () => { await request(`/runs/${currentRun}/retry`,{method:'POST'}); await refresh(); });
 $('#delete-run').onclick = () => {
   if (!currentRun || !confirm('Permanently delete this story, all revisions, and generated files? Uploaded clips will be kept.')) return;
@@ -165,5 +202,5 @@ $('#delete-run').onclick = () => {
   });
 };
 $('#save-copy').onclick = () => act(async () => { const section = $('.copy-card'); const field = key => section.querySelector(`[data-field="${key}"]`).value; const copy = {title:field('title'),caption:field('caption'),hashtags:field('hashtags').split(/\s+/).filter(Boolean),pinned_comment:field('pinned_comment')}; await request(`/runs/${currentRun}/revisions/${currentRevision}/posting-copy`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(copy)}); });
-Promise.all([request('/settings'),models(),clips()]).then(async ([settings]) => { loadSettings(settings); await refresh(); }).catch(error => notice(error.message));
+Promise.all([request('/settings'),models(),clips(),youtubeStatus()]).then(async ([settings]) => { loadSettings(settings); await refresh(); }).catch(error => notice(error.message));
 setInterval(() => refresh().catch(error => notice(error.message)),3000);

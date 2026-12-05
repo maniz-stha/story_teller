@@ -172,7 +172,7 @@ def test_each_stage_uses_its_frozen_model_and_revisions_use_writer(tmp_path: Pat
         run = conn.execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone()
         revision = conn.execute("SELECT * FROM revisions WHERE id=?", (run["current_revision_id"],)).fetchone()
         draft = StoryDraft(script="I found a hidden letter. " * 78,
-                           summary="A hidden letter changes everything", narrator="female")
+                           summary="A hidden letter changes everything", narrator="female", title="The hidden letter")
         seen = []
 
         def write(inputs, recent, llm, **kwargs):
@@ -186,6 +186,7 @@ def test_each_stage_uses_its_frozen_model_and_revisions_use_writer(tmp_path: Pat
                                               "resolved": True, "reasons": ["Revise"]})
 
         def copy(draft, llm):
+            assert draft.title == "The hidden letter"
             seen.append(("copy", llm.model))
             return PostingCopy(title="The hidden letter", caption="A letter changed everything", hashtags=["#story"], pinned_comment="Would you open the hidden letter?")
 
@@ -202,6 +203,6 @@ def test_each_stage_uses_its_frozen_model_and_revisions_use_writer(tmp_path: Pat
         info = json.loads(saved["model_info_json"])
         assert (info["writer"], info["evaluator"], info["posting"]) == (
             "openai/gpt-6-luna", "ollama/gemma4:12b", "openai/gpt-6.1-terra")
-        assert info["posting_prompt"] == 3
-        assert json.loads(saved["posting_copy_json"])["title"] == "The hidden letter"
+        assert info["posting_prompt"] == 4
+        assert json.loads(saved["posting_copy_json"])["title"] == "[Full-Story] The hidden letter"
         assert json.loads(saved["posting_copy_json"])["pinned_comment"] == "Would you open the hidden letter?"

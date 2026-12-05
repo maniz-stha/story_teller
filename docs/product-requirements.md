@@ -134,6 +134,8 @@ These are product calls for the draft PRD, not decisions already made by the own
 
 - Run generation on a schedule, initially targeting one video per day, on reliable always-on infrastructure.
 - Connect platform accounts and publish the approved video automatically to selected platforms, with per-platform status, retry, and duplicate-post protection. Instagram professional-account eligibility and TikTok publishing approval/audit must be addressed before promising this capability. See [Meta's Instagram API documentation](https://www.postman.com/meta/instagram/documentation/6yqw8pt/instagram-api?entity=request-23987686-3fe78620-2258-44b6-893f-42d76c7200d7) and [TikTok's Direct Post guide](https://developers.tiktok.com/docs/en/content-posting-api-get-started).
+
+Current enhancement: approved videos can be published directly to a connected YouTube channel, with Public visibility by default, saved upload status, and resumable transfer. The shared posting title uses the approved story title with `[Full-Story] ` in front for YouTube and manual TikTok posting; the posting-copy model creates only the caption, hashtags, and pinned comment. The account setup and TikTok eligibility gap are documented in [publishing.md](publishing.md). The phase-one manual-export requirements above remain the baseline for other platforms.
 - Measure actual post performance, such as retention and completion rate, and use it to improve story selection and evaluation after enough examples exist.
 - Evaluate alternative local or cloud voices, stronger alignment, multiple character voices, music, and more deliberate background selection if the initial outputs show a need.
 

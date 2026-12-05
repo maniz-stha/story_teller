@@ -6,6 +6,8 @@
 
 **Basis:** [Product requirements](product-requirements.md)
 
+**Current extension:** The approved-video API can publish to YouTube through a local OAuth connection and a resumable upload session recorded per revision. See [publishing setup](publishing.md). The phase-one architecture below remains historical; TikTok direct posting is not implemented.
+
 ## 1. Architectural stance
 
 Build one local Python application with a defined, restartable pipeline. The web UI and CLI are two ways to submit and inspect the same jobs. One worker process runs one generation job at a time. SQLite stores state; files store large media. Story writing, evaluation, revision, and posting copy use the selected Ollama or OpenAI models. Audio, timing, and rendering are explicit tools, not autonomous agents.
