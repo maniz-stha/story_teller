@@ -68,7 +68,7 @@ Keep the dependency direction simple: `web/cli → application service → persi
 
 ### Validation at each boundary
 
-- **User/API input:** FastAPI uses Pydantic v2 models to validate field types, allowed themes, positive and bounded duration/speed, and free-text lengths before a run is stored. [FastAPI request validation](https://fastapi.tiangolo.com/tutorial/body/)
+- **User/API input:** FastAPI uses Pydantic v2 models to validate field types, allowed themes, a target duration of at least 15 seconds, bounded narration speed, and free-text lengths before a run is stored. [FastAPI request validation](https://fastapi.tiangolo.com/tutorial/body/)
 - **Ollama output:** Define small Pydantic models for story/plan (`script`, `summary`, explicit narrator identity), evaluation (criterion ratings, pass/fail, reasons), and one shared posting copy (title, caption, hashtags). Configure these models to forbid extra fields and use strict field validation; reject missing fields, invalid enums, empty text, and out-of-range ratings. Send the same model's JSON Schema to Ollama and parse its response with Pydantic; malformed output gets a bounded retry, then a visible stage failure. [Ollama structured outputs](https://docs.ollama.com/capabilities/structured-outputs), [Pydantic models](https://pydantic.dev/docs/validation/latest/concepts/models/)
 - **Business rules:** Check the resolved perspective, approximate word budget, required first-person narration for the validated preset, allowed platform set, and plot-similarity guard separately from Pydantic shape checks. The evaluator's judgment is advisory within a bounded revision loop; human review remains the final quality gate.
 - **Media output:** Validate voice-reference and uploaded-clip format with ffprobe, compare final-audio transcription with the script, and inspect rendered dimensions, streams, and audio/video end alignment before marking a stage complete.
@@ -112,6 +112,9 @@ The web UI uses the same JSON API that the CLI calls. Keep endpoints under `/api
 | `GET/POST /api/v1/runs`, `GET /api/v1/runs/{id}` | List/start/inspect runs and stage status. Run lists include the current story title when generated. |
 | `DELETE /api/v1/runs/{id}` | Explicitly remove a finished or failed run, its revisions, and generated artifacts; retain shared uploaded clips. |
 | `GET /api/v1/runs/{id}/revisions/{n}` | Inspect one preview, evaluation, and posting copy. |
+| `GET /api/v1/runs/{id}/revisions/{n}/suggested-parts?duration_ms=...` | Match saved caption times to script sentence endings and plan continuous preview ranges within three minutes each, using the rendered duration reported by the player. |
+| `POST /api/v1/runs/{id}/revisions/{n}/splits` | Validate cut timestamps against the approved MP4 and queue the split for the local worker. The run detail reports the latest export status. |
+| `GET /api/v1/runs/{id}/revisions/{n}/splits/{export_id}/parts/{part}` | Download a numbered MP4 from a completed export of the approved revision. |
 | `POST /api/v1/runs/{id}/revisions` | Submit a story or subtitle-position change request. |
 | `PUT /api/v1/runs/{id}/revisions/{n}/posting-copy` | Edit the shared title, caption, and hashtags while the revision awaits review. Body is one posting-copy object. |
 | `POST /api/v1/runs/{id}/retry` | Retry a failed or interrupted stage. |
@@ -186,7 +189,7 @@ Keep model-heavy tests outside the quick test suite. Lock a specific working mod
 1. **Process model:** A local web server and one worker process; CLI commands call the running local API. The launcher must be active for CLI use.
 2. **Storage:** Local SQLite plus files in an application-support directory, with no account/login while loopback-only. No automatic retention period is specified; approved outputs remain until explicitly removed.
 3. **Speech baseline:** Chatterbox and faster-whisper are the first local candidates, subject to a full-length benchmark. Initial female and male references are present in `samples/`; their suitability still needs to be tested.
-4. **Video defaults:** 1080 × 1920 H.264/AAC output, burned-in captions, and a 90 ±10-second *audio target*. The actual video ends with the final audio regardless of target-duration variation.
+4. **Video defaults:** 1080 × 1920 H.264/AAC output, burned-in captions, and a default *audio target* of 180 seconds. The actual video ends with the final audio regardless of target-duration variation.
 
 ## 12. Risks and explicit limits
 

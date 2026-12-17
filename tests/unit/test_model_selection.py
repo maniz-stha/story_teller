@@ -57,7 +57,7 @@ def test_openai_requires_key_and_validates_structured_response(tmp_path, monkeyp
         assert kwargs["headers"]["Authorization"] == "Bearer test-key"
         assert kwargs["json"]["model"] == "gpt-6-luna"
         assert kwargs["json"]["text"]["format"]["strict"] is True
-        assert kwargs["json"]["text"]["format"]["schema"]["properties"]["narration"]["maxLength"] == 10000
+        assert kwargs["json"]["text"]["format"]["schema"]["properties"]["narration"]["minLength"] == 100
         return httpx.Response(200, json={"status": "completed", "output": [
             {"type": "message", "content": [{"type": "output_text", "text": json.dumps(result)}]}]},
             request=httpx.Request("POST", url))

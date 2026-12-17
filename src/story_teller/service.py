@@ -33,7 +33,7 @@ class Settings(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     theme: str = "random"
     custom_theme: str | None = Field(default=None, max_length=100)
-    target_duration: int = Field(default=90, ge=15, le=180)
+    target_duration: int = Field(default=180, ge=15)
     narration_speed: int = Field(default=260, ge=100, le=300)
     tone: str | None = Field(default=None, max_length=120)
     perspective: str = "first person"
@@ -190,6 +190,8 @@ def delete_run(conn: sqlite3.Connection, root: Path, run_id: str) -> None:
             raise LookupError("Run not found")
         if run["status"] not in ("failed", "awaiting_story_approval", "awaiting_review", "approved"):
             raise ValueError("Only finished or failed runs can be deleted")
+        if conn.execute("SELECT 1 FROM split_exports e JOIN revisions v ON e.revision_id=v.id WHERE v.run_id=? AND e.status='running'", (run_id,)).fetchone():
+            raise ValueError("Wait for the video split to finish before deleting this run")
         if directory.parent.is_symlink() or directory.is_symlink():
             raise ValueError("Run files must stay in their own directory")
         if directory.exists():
@@ -198,6 +200,7 @@ def delete_run(conn: sqlite3.Connection, root: Path, run_id: str) -> None:
             staged = directory.with_name(f".deleting-{run_id}-{uuid.uuid4().hex}")
             directory.rename(staged)
         conn.execute("DELETE FROM stage_attempts WHERE revision_id IN (SELECT id FROM revisions WHERE run_id=?)", (run_id,))
+        conn.execute("UPDATE runs SET story_approved_revision_id=NULL WHERE id=?", (run_id,))
         conn.execute("UPDATE revisions SET parent_id=NULL WHERE run_id=?", (run_id,))
         conn.execute("DELETE FROM revisions WHERE run_id=?", (run_id,))
         conn.execute("DELETE FROM runs WHERE id=?", (run_id,))

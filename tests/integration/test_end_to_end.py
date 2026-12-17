@@ -20,7 +20,7 @@ def test_generate_reposition_approve_survives_restart(tmp_path: Path, monkeypatc
     clip = tmp_path / "clips" / "c" / "source.mp4"
     clip.parent.mkdir(parents=True)
     subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=blue:s=320x240:d=0.3", "-y", str(clip)], check=True)
-    monkeypatch.setattr("story_teller.pipeline.generate_story", lambda *args, **kwargs: StoryDraft(script="I found a secret. " * 98, summary="A secret found at work", narrator="female"))
+    monkeypatch.setattr("story_teller.pipeline.generate_story", lambda *args, **kwargs: StoryDraft(script="I found a secret. " * 195, summary="A secret found at work", narrator="female"))
     monkeypatch.setattr("story_teller.pipeline.evaluate_story", lambda *args, **kwargs: Evaluation.model_validate({"pass": True, "hook": 4, "coherence": 4, "ending": 4, "resolved": True, "reasons": []}))
     monkeypatch.setattr("story_teller.pipeline.managed_voice", lambda *args: tmp_path / "voice.mp3")
 

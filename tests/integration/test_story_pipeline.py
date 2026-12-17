@@ -18,7 +18,7 @@ def test_writing_and_evaluation_persist_version(tmp_path: Path, monkeypatch):
         run_id = create_run(conn, {}, 1)
         run = conn.execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone()
         revision = conn.execute("SELECT * FROM revisions WHERE id=?", (run["current_revision_id"],)).fetchone()
-        monkeypatch.setattr("story_teller.pipeline.generate_story", lambda *args, **kwargs: StoryDraft(script="I found a hidden letter. " * 78, summary="A hidden letter changes everything", narrator="female", title="The hidden letter"))
+        monkeypatch.setattr("story_teller.pipeline.generate_story", lambda *args, **kwargs: StoryDraft(script="I found a hidden letter. " * 156, summary="A hidden letter changes everything", narrator="female", title="The hidden letter"))
         def evaluate(*args, **kwargs):
             assert args[2].model == "gemma4:12b"
             return Evaluation.model_validate({"pass": True, "hook": 4, "coherence": 4, "ending": 4, "resolved": True, "reasons": []})
@@ -33,8 +33,8 @@ def test_writing_and_evaluation_persist_version(tmp_path: Path, monkeypatch):
         assert json.loads(saved["model_info_json"])["writer_prompt"] == 6
         assert json.loads(saved["model_info_json"])["evaluation_prompt"] == 5
         assert json.loads(saved["model_info_json"])["story_title"] == "The hidden letter"
-        assert json.loads(saved["model_info_json"])["word_count"] == 390
-        assert json.loads(saved["model_info_json"])["estimated_duration_seconds"] == 90
+        assert json.loads(saved["model_info_json"])["word_count"] == 780
+        assert json.loads(saved["model_info_json"])["estimated_duration_seconds"] == 180
         assert json.loads(saved["model_info_json"])["evaluator"] == "ollama/gemma4:12b"
 
 
@@ -80,7 +80,7 @@ def test_rejected_story_stops_before_narration_and_keeps_feedback(tmp_path: Path
 
         def generate(*args, **kwargs):
             calls.append(kwargs)
-            return StoryDraft(script="I found a hidden letter. " * 78, summary="A hidden letter changes everything", narrator="female")
+            return StoryDraft(script="I found a hidden letter. " * 156, summary="A hidden letter changes everything", narrator="female")
 
         monkeypatch.setattr("story_teller.pipeline.generate_story", generate)
         monkeypatch.setattr("story_teller.pipeline.evaluate_story", lambda *args: Evaluation.model_validate({"pass": False, "hook": 4, "coherence": 2, "ending": 3, "resolved": False, "reasons": ["Contradictory timeline"]}))
@@ -102,7 +102,7 @@ def test_off_length_draft_is_revised_before_model_evaluation(tmp_path: Path, mon
         run_id = create_run(conn, {}, 1)
         run = conn.execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone()
         revision = conn.execute("SELECT * FROM revisions WHERE id=?", (run["current_revision_id"],)).fetchone()
-        drafts = [StoryDraft(script="I left quickly. " * 8, summary="An abrupt departure", narrator="female"), StoryDraft(script="I found a hidden letter. " * 78, summary="A hidden letter changes everything", narrator="female")]
+        drafts = [StoryDraft(script="I left quickly. " * 8, summary="An abrupt departure", narrator="female"), StoryDraft(script="I found a hidden letter. " * 156, summary="A hidden letter changes everything", narrator="female")]
         prompts = []
 
         def generate(*args, **kwargs):
@@ -171,7 +171,7 @@ def test_each_stage_uses_its_frozen_model_and_revisions_use_writer(tmp_path: Pat
                                    "posting_model": "openai/gpt-6.1-terra"}, 1)
         run = conn.execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone()
         revision = conn.execute("SELECT * FROM revisions WHERE id=?", (run["current_revision_id"],)).fetchone()
-        draft = StoryDraft(script="I found a hidden letter. " * 78,
+        draft = StoryDraft(script="I found a hidden letter. " * 156,
                            summary="A hidden letter changes everything", narrator="female", title="The hidden letter")
         seen = []
 

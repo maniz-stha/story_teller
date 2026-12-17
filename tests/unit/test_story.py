@@ -69,7 +69,21 @@ def test_story_just_below_requested_pace_is_revised():
         validate_story(draft, target_words=390, recent=[])
 
 
-def test_structured_ollama_call_disables_reasoning_for_json(monkeypatch):
+def test_long_writer_output_is_bounded_by_requested_length():
+    narration = "I found the extraordinarily complicated missing file. " * 223
+
+    class Writer:
+        def structured(self, prompt, schema):
+            return schema(title="The missing file", narration=narration, word_count=1561,
+                          estimated_duration_seconds=360, continuity_note="I recovered a missing file.", narrator="female")
+
+    draft = generate_story({"target_duration": 360, "narration_speed": 260}, [], Writer())
+    validate_story(draft, target_words=1560, recent=[])
+    with pytest.raises(ValueError, match="word budget"):
+        generate_story({"target_duration": 90, "narration_speed": 260}, [], Writer())
+
+
+def test_structured_ollama_call_has_room_for_long_story_json(monkeypatch):
     seen = []
 
     def post(url, json, timeout):
@@ -80,6 +94,7 @@ def test_structured_ollama_call_disables_reasoning_for_json(monkeypatch):
     monkeypatch.setattr("story_teller.story.httpx.post", post)
     Ollama().structured("Write a story", StoryDraft)
     assert seen[0]["think"] is False
+    assert seen[0]["options"]["num_ctx"] == 8192
 
 
 def test_writer_uses_story_structure_and_resolved_inputs():

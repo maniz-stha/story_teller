@@ -13,6 +13,58 @@ def test_review_page_exposes_workflow_controls(tmp_path: Path):
         assert label in response.text
 
 
+def test_split_preview_uses_finished_video_duration(tmp_path: Path):
+    html = TestClient(create_app(tmp_path)).get("/").text
+    assert '<details id="split-preview" hidden>' in html
+    script = r"""
+const fs = require('fs'), vm = require('vm'), assert = require('node:assert/strict');
+const source = fs.readFileSync('src/story_teller/static/app.js', 'utf8').split('Promise.all([request')[0];
+const elements = new Map();
+function make() {
+  return {children: [], append(child) { this.children.push(child); }, replaceChildren() { this.children = []; }};
+}
+function element(id) {
+  if (!elements.has(id)) elements.set(id, make());
+  return elements.get(id);
+}
+let parts = [{end_ms:142400, ending:'Who had signed it?'}, {end_ms:320000, ending:''}];
+let calls = 0;
+const context = vm.createContext({document: {querySelector: element, createElement: make}, window: {addEventListener() {}}, setInterval() {},
+  fetch: async url => {
+    assert.equal(url, '/api/v1/runs/example/revisions/2/suggested-parts?duration_ms=320000');
+    calls++;
+    return {ok:true, json:async()=>parts};
+  }});
+vm.runInContext(source, context);
+vm.runInContext("currentRun='example'; currentRevision=2", context);
+const video = element('#video'), panel = element('#split-preview'), list = element('#split-parts');
+video.currentSrc = 'http://localhost/api/v1/runs/example/video?preview=1';
+(async()=>{
+  for (const duration of [NaN, 179, 180]) {
+    video.duration = duration;
+    await video.onloadedmetadata();
+    assert.equal(panel.hidden, true);
+  }
+  assert.equal(calls, 0);
+  video.duration = 320;
+  await video.onloadedmetadata();
+  assert.equal(panel.open, true);
+  assert.equal(list.children[0].children[1].textContent, 'Ends with: Who had signed it?');
+  assert.equal(list.children[1].children[0].textContent, 'Part 2 · 2:57.6 (2:22.4–5:20)');
+  assert.equal(list.children[1].children[0].href, video.currentSrc+'#t=142.4,320');
+  parts = [];
+  await video.onloadedmetadata();
+  assert.match(element('#split-note').textContent, /too few confirmed sentence endings/);
+  assert.equal(list.children.length, 0);
+  video.duration = NaN;
+  video.currentSrc = '';
+  await video.onemptied();
+  assert.equal(panel.hidden, true);
+})().catch(error=>{console.error(error); process.exitCode=1;});
+"""
+    subprocess.run(["node", "-e", script], check=True)
+
+
 def test_youtube_connection_control_is_visible_without_credentials(tmp_path: Path):
     html = TestClient(create_app(tmp_path)).get("/").text
     assert 'id="connect-youtube" href="/api/v1/youtube/connect"' in html
@@ -94,6 +146,34 @@ vm.runInContext(source,context);
 """
     result = subprocess.run(["node", "-e", script], check=False, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
+
+
+def test_opening_review_selects_latest_reviewable_run_when_idle():
+    script = r"""
+const fs = require('fs'), vm = require('vm'), assert = require('node:assert/strict');
+const js = fs.readFileSync('src/story_teller/static/app.js', 'utf8');
+const elements = new Map();
+function element(id) {
+  if (!elements.has(id)) elements.set(id, {value:'', replaceChildren() {}});
+  return elements.get(id);
+}
+const items = [{id:'failed', status:'failed'}, {id:'latest', status:'approved'}, {id:'older', status:'awaiting_review'}];
+const context = vm.createContext({document:{querySelector:element}, window:{addEventListener() {}},
+  Option:function() {}, setInterval() {}, fetch:async()=>({ok:true, json:async()=>items})});
+vm.runInContext(js.split('Promise.all([request')[0], context);
+(async()=>{
+  await vm.runInContext('runs(true)', context);
+  assert.equal(element('#runs').value, 'latest');
+  vm.runInContext("currentRun='older'", context);
+  await vm.runInContext('runs()', context);
+  assert.equal(element('#runs').value, 'older');
+  vm.runInContext("currentRun=null", context);
+  items.push({id:'active', status:'rendering'});
+  await vm.runInContext('runs(true)', context);
+  assert.equal(element('#runs').value, 'active');
+})().catch(error=>{ console.error(error); process.exitCode=1; });
+"""
+    subprocess.run(["node", "-e", script], check=True)
 
 
 def test_generation_progress_survives_reload_and_reenables_button(tmp_path: Path):
