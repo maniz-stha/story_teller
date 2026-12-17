@@ -29,6 +29,8 @@ def test_delete_run_removes_its_revisions_attempts_and_files_only(tmp_path: Path
         assert request_revision(conn, doomed, "story", "change ending") == 2
         conn.execute("UPDATE runs SET status='failed' WHERE id=?", (doomed,))
         revision = conn.execute("SELECT id FROM revisions WHERE run_id=? AND number=2", (doomed,)).fetchone()[0]
+        first_revision = conn.execute("SELECT id FROM revisions WHERE run_id=? AND number=1", (doomed,)).fetchone()[0]
+        conn.execute("UPDATE runs SET story_approved_revision_id=?,approved_revision_id=? WHERE id=?", (first_revision, first_revision, doomed))
         conn.execute("INSERT INTO stage_attempts(revision_id,stage,attempt,status) VALUES(?, 'writing', 1, 'failed')", (revision,))
         conn.commit()
         second = tmp_path / "runs" / doomed / "revisions" / "2"

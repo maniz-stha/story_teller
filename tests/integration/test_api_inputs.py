@@ -1,3 +1,4 @@
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -13,9 +14,26 @@ def test_settings_defaults_and_other_validation(tmp_path: Path):
     client = TestClient(create_app(tmp_path))
     settings = client.get("/api/v1/settings").json()
     assert settings["theme"] == "random"
-    assert settings["target_duration"] == 90
+    assert settings["target_duration"] == 180
     assert client.put("/api/v1/settings", json={**settings, "theme": "other"}).status_code == 422
     assert client.put("/api/v1/settings", json={**settings, "theme": "other", "custom_theme": "Lost pets"}).status_code == 200
+
+
+def test_target_duration_accepts_six_minute_runs_and_saved_defaults(tmp_path: Path):
+    client = TestClient(create_app(tmp_path))
+    field = re.search(r'<input\b[^>]*name="target_duration"[^>]*>', client.get("/").text)
+    assert field and 'min="15"' in field[0] and "max=" not in field[0]
+    (tmp_path / "clip").touch()
+    with connect(tmp_path) as conn:
+        conn.execute("INSERT INTO clips(id,path,sha256,duration,width,height) VALUES('c','clip','sha',1,320,240)")
+    assert client.put("/api/v1/settings", json={"target_duration": 14}).status_code == 422
+    assert client.put("/api/v1/settings", json={"target_duration": 90}).status_code == 200
+    res = client.post("/api/v1/runs", json={"overrides": {"target_duration": 360}})
+    assert res.status_code == 202
+    assert client.get(f"/api/v1/runs/{res.json()['id']}").json()["inputs"]["target_duration"] == 360
+    assert client.get("/api/v1/settings").json()["target_duration"] == 90
+    assert client.put("/api/v1/settings", json={"target_duration": 360}).status_code == 200
+    assert client.get("/api/v1/settings").json()["target_duration"] == 360
 
 
 def test_aitah_theme_is_available_in_settings_and_page(tmp_path: Path):

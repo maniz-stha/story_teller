@@ -1,14 +1,16 @@
 import json
 import re
 import secrets
+import subprocess
 from pathlib import Path
 
 import httpx
-from fastapi import APIRouter, HTTPException, UploadFile
+from fastapi import APIRouter, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse, RedirectResponse
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, StrictInt, ValidationError
 
 from . import youtube
+from .captions import CaptionCue
 from .posting import PostingCopy, full_story_title
 from .service import (
     MODELS,
@@ -24,7 +26,9 @@ from .service import (
     save_settings,
     sync_clips,
 )
+from .split_export import part_path, queue_split
 from .storage import resolve_artifact
+from .story_parts import suggested_parts
 
 
 class RunRequest(BaseModel):
@@ -39,6 +43,15 @@ class RevisionRequest(BaseModel):
 
 class ApprovalRequest(BaseModel):
     revision_no: int
+
+
+class SplitRequest(BaseModel):
+    cuts_ms: list[StrictInt] = Field(min_length=1)
+
+
+def video_title(metadata: str | None) -> str:
+    title = json.loads(metadata or "{}").get("story_title") or "story"
+    return re.sub(r'[<>:"/\\|?*\x00-\x1f]', '-', title).strip(' .') or "story"
 
 
 class PublishRequest(ApprovalRequest):
@@ -146,6 +159,11 @@ def router(root: Path) -> APIRouter:
                 raise HTTPException(404, detail={"code": "run_not_found", "message": "Run not found"})
             result = dict(row)
             result["inputs"] = json.loads(result.pop("inputs_json"))
+            export = conn.execute("SELECT id,cuts_json,duration_ms,status,error FROM split_exports WHERE revision_id=? ORDER BY id DESC LIMIT 1", (row["current_revision_id"],)).fetchone()
+            if export:
+                latest = dict(export)
+                latest["cuts_ms"] = json.loads(latest.pop("cuts_json"))
+                result["split_export"] = latest
             result["revisions"] = [dict(r) for r in conn.execute("SELECT id,number,kind,placement,created_at FROM revisions WHERE run_id=? ORDER BY number", (run_id,))]
             return result
 
@@ -177,6 +195,51 @@ def router(root: Path) -> APIRouter:
             publication = conn.execute("SELECT status,privacy,video_id FROM publications WHERE revision_id=?", (row["id"],)).fetchone()
             result["youtube_publication"] = dict(publication) if publication else None
             return result
+
+    @api.get("/runs/{run_id}/revisions/{number}/suggested-parts")
+    def review_parts(run_id: str, number: int, duration_ms: int = Query(gt=0, le=2**53-1)) -> list[dict[str, object]]:
+        with connect(root) as conn:
+            row = conn.execute("SELECT story,captions_path,video_path FROM revisions WHERE run_id=? AND number=?", (run_id, number)).fetchone()
+        if not row or not row["video_path"]:
+            raise HTTPException(404, "Video is not ready for split review")
+        if not row["captions_path"] or not row["story"]:
+            return []
+        try:
+            data = json.loads(resolve_artifact(root, row["captions_path"]).read_text(encoding="utf-8"))
+            cues = [CaptionCue(**cue) for cue in data]
+            return suggested_parts(row["story"], cues, duration_ms)
+        except (OSError, ValueError, TypeError, AttributeError):
+            raise HTTPException(422, "Could not read the timed captions for this revision")
+
+    @api.post("/runs/{run_id}/revisions/{number}/splits", status_code=202)
+    def split_video(run_id: str, number: int, request: SplitRequest) -> dict[str, int]:
+        try:
+            with connect(root) as conn:
+                export_id = queue_split(conn, root, run_id, number, request.cuts_ms)
+        except (PermissionError, FileExistsError) as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except FileNotFoundError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        except subprocess.SubprocessError as exc:
+            raise HTTPException(422, "Could not measure the approved video.") from exc
+        return {"id": export_id}
+
+    @api.get("/runs/{run_id}/revisions/{number}/splits/{export_id}/parts/{part}")
+    def download_part(run_id: str, number: int, export_id: int, part: int) -> FileResponse:
+        with connect(root) as conn:
+            row = conn.execute(
+                "SELECT e.cuts_json,v.model_info_json FROM split_exports e JOIN revisions v ON v.id=e.revision_id "
+                "JOIN runs r ON r.approved_revision_id=v.id WHERE r.id=? AND v.number=? AND e.id=? AND e.status='complete'",
+                (run_id, number, export_id),
+            ).fetchone()
+        if not row or not 1 <= part <= len(json.loads(row["cuts_json"])) + 1:
+            raise HTTPException(404, "Approved part is unavailable")
+        path = part_path(root, run_id, export_id, part)
+        if not path.is_file():
+            raise HTTPException(404, "Part file is missing")
+        return FileResponse(path, media_type="video/mp4", filename=f"{video_title(row['model_info_json'])} - Part {part}.mp4")
 
     @api.post("/runs/{run_id}/revisions", status_code=202)
     def revise(run_id: str, request: RevisionRequest) -> dict[str, int]:
@@ -301,9 +364,7 @@ def router(root: Path) -> APIRouter:
                 raise HTTPException(404, detail={"code": "video_missing", "message": "Video file is missing"})
         filename = None
         if download:
-            title = json.loads(row["model_info_json"] or "{}").get("story_title") or "story"
-            safe_title = re.sub(r'[<>:"/\\|?*\x00-\x1f]', '-', title).strip(' .') or "story"
-            filename = f"{safe_title}.mp4"
+            filename = f"{video_title(row['model_info_json'])}.mp4"
         return FileResponse(path, media_type="video/mp4", filename=filename)
 
     return api

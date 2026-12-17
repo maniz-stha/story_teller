@@ -10,7 +10,7 @@ from .config import local_secret
 
 class StoryDraft(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
-    script: str = Field(min_length=100, max_length=10000)
+    script: str = Field(min_length=100)
     summary: str = Field(min_length=10, max_length=400)
     narrator: Literal["female", "male"]
     title: str | None = Field(default=None, min_length=3, max_length=120)
@@ -19,7 +19,7 @@ class StoryDraft(BaseModel):
 class StoryOutput(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     title: str = Field(min_length=3, max_length=120)
-    narration: str = Field(min_length=100, max_length=10000)
+    narration: str = Field(min_length=100)
     word_count: int = Field(gt=0)
     estimated_duration_seconds: float = Field(gt=0)
     continuity_note: str = Field(min_length=10, max_length=400)
@@ -50,7 +50,7 @@ class Ollama:
             try:
                 response = httpx.post(
                     f"{self.base_url}/api/chat",
-                    json={"model": self.model, "stream": False, "think": False, "format": schema.model_json_schema(), "messages": [{"role": "user", "content": prompt}]},
+                    json={"model": self.model, "stream": False, "think": False, "format": schema.model_json_schema(), "options": {"num_ctx": 8192}, "messages": [{"role": "user", "content": prompt}]},
                     timeout=240,
                 )
                 response.raise_for_status()
@@ -146,6 +146,9 @@ def generate_story(inputs: dict[str, Any], recent: list[str], llm: Ollama | Open
         target_words=target_words,
     ))
     result = llm.structured(prompt, StoryOutput)
+    # Bound model output before storage while allowing longer requested stories.
+    if len(result.narration) > max(10_000, target_words * 16):
+        raise ValueError("Narration is too long for the requested word budget")
     return StoryDraft(script=result.narration, summary=result.continuity_note, narrator=result.narrator, title=result.title)
 
 

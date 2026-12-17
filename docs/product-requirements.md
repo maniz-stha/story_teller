@@ -43,7 +43,7 @@ All listed fields can be edited in saved settings and overridden for a run. Save
 | Field | Phase-one behavior and default |
 | --- | --- |
 | Theme | Randomly pick from **workplace drama, family conflict, everyday mystery, betrayal, wholesome surprise, AITAH - Am I The Asshole**. The user can choose any of those or enter **other** with a custom theme. Never pick `other` randomly. |
-| Target narration duration | 90 seconds. |
+| Target narration duration | 180 seconds by default, with a 15-second minimum and no upper limit. |
 | Narration speed | Target 260 spoken words per minute by default. This informs the script word budget and final audio duration; measure the produced audio before rendering. |
 | Tone | Determined by the chosen theme, aiming for suspenseful, believable, emotionally engaging writing where appropriate. User may override it. |
 | Perspective | First person. |
@@ -54,7 +54,7 @@ All listed fields can be edited in saved settings and overridden for a run. Save
 | Background clip | Random selection from the user's uploaded clip library. |
 | Intended platforms | The approved video and one shared posting copy can be manually posted to YouTube Shorts, Instagram Reels, and TikTok. Phase one does not publish. |
 
-The earlier examples of moral dilemmas and short suspense are writing guidance, not additional theme values. At 90 seconds and 260 words per minute, the initial script target is approximately 390 spoken words; allow a 10% script-length tolerance. The final audio duration is authoritative.
+The earlier examples of moral dilemmas and short suspense are writing guidance, not additional theme values. At 180 seconds and 260 words per minute, the initial script target is 780 spoken words, with a 10% script-length tolerance. The final audio duration is authoritative.
 
 The story opens with a specific question, develops curiosity through connected changes, and earns a concrete payoff. The writer varies the opening, turning point, and resolution against recent stories without following a fixed scene count or beat schedule. Tension and consequences fit the selected theme; wholesome stories and mysteries do not require an antagonist. It should be complete, believable, and written for listening in short paragraphs. The writer returns a story title, narration, word count, estimated duration, and a continuity note; the app measures the count and duration from the final narration text. The full writing rubric is in [`story_prompt.txt`](../src/story_teller/story_prompt.txt).
 
@@ -71,7 +71,7 @@ For AITAH, the original fictional narration begins “Am I the Asshole for…”
 7. **Render:** Pick an uploaded clip randomly, mute its original audio, and fit it into a portrait frame. Use the final story-audio duration as the video duration: trim a longer background clip at that point; loop a shorter clip and trim the last repeat at that point. Mix the narration and burn in readable subtitles. Check the resulting video for valid audio, dimensions, subtitle presence, and an ending that matches the audio (allowing only frame/codec rounding).
 8. **Prepare posting copy:** Generate one shared title, caption, hashtag set, and pinned comment for manual posting. The caption invites a story-specific response; the pinned comment asks a concrete follow-up question. Show them with the video preview and keep them editable before approval. Engagement prompts do not enter the narration.
 9. **Review:** The user watches the saved preview and may approve it or submit natural-language change requests for the story or subtitle position. Story changes create a new story version and rerun evaluation and story approval before narration, timing, rendering, and posting copy. Position changes rerender the current audio and subtitles only. Each revision creates a new preview; only the latest version can be approved.
-10. **Export:** Approval marks the latest preview as final and makes its video and posting copy available to download and copy. The user uploads them manually.
+10. **Export:** Approval makes the full video available for download. The owner can also accept or edit the proposed cut times, preview the ranges, and start an export of individually downloadable MP4 parts up to three minutes each. Posting copy remains available to copy. The user uploads them manually.
 
 ### Run states
 
@@ -86,6 +86,7 @@ Any stage can move to `failed` with a clear reason and a retry action. A revisio
 - Configure defaults; upload, list, and remove background clips; start runs with optional overrides.
 - Show run status and actionable failure reasons. Identify runs by a clear, concise story title once generated; fall back to the theme before a title exists.
 - Read and approve the evaluated story before narration; then preview the video and posting copy, request story or subtitle-position changes, and approve the latest video before download.
+- When Review opens, select an active run or the latest reviewable run. For a finished video longer than three minutes, show the expanded split preview beneath the player. Use the fewest parts that keep every part within three minutes and cut only between complete timed sentences. Favor questions, unresolved developments, and moments before a response. Show each part’s duration, range, and closing line at the cut so the owner can judge the hook and play the proposed range. If a complete plan is unavailable, explain the timing constraint.
 - Make subtitle placement visible against a portrait preview, including areas likely covered by platform controls. Position requests should support plain-language directions such as moving captions higher.
 
 ### Command line
@@ -108,7 +109,7 @@ These are product calls for the draft PRD, not decisions already made by the own
 - Output one 9:16, 1080 × 1920 MP4 with H.264 video and AAC audio. Burn captions into the video; retain subtitle timing data locally.
 - Use a high-contrast, lower-middle caption position with enough margin to avoid the bottom edge and common platform overlays. Provide position changes during review.
 - Try an initial story and up to two automatic revisions. If it still fails the rubric, stop before narration and surface the flagged story.
-- Treat 90 seconds as the story-audio target, with a proposed ±10-second acceptance band after narration. If audio falls outside it, adjust the script or speaking rate and regenerate. In every case, the rendered video's length follows the final audio length.
+- Use the requested duration as the story-audio target, with a proposed ±10-second acceptance band after narration. If audio falls outside it, adjust the script or speaking rate and regenerate. In every case, the rendered video's length follows the final audio length.
 - Start with one shared video file for the three platforms; validate current platform requirements before any future publishing integration.
 - Start with local Chatterbox-style narration and local `faster-whisper`-style word timing as candidates, then choose exact models and voice assets after an end-to-end quality and performance test. Do not require the experimental sample scripts as-is.
 - Include no background music in phase one; mute source-clip audio so narration remains clear.

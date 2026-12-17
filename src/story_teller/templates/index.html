@@ -16,7 +16,7 @@
         <form id="settings">
           <label>Theme <select name="theme"><option value="random">Random</option><option>workplace drama</option><option>family conflict</option><option>everyday mystery</option><option>betrayal</option><option>wholesome surprise</option><option>AITAH - Am I The Asshole</option><option>other</option></select></label>
           <label>Custom theme <input name="custom_theme" maxlength="100" placeholder="For Other"></label>
-          <div class="row"><label>Target duration (seconds) <input name="target_duration" type="number" min="15" max="180"></label><label>Words per minute <input name="narration_speed" type="number" min="100" max="300"></label></div>
+          <div class="row"><label>Target duration (seconds) <input name="target_duration" type="number" min="15"></label><label>Words per minute <input name="narration_speed" type="number" min="100" max="300"></label></div>
           <label>Tone override <input name="tone" maxlength="120" placeholder="Based on theme by default"></label>
           <label>Perspective <input name="perspective" readonly></label>
           <label>Audience <input name="audience" maxlength="100"></label>
@@ -42,12 +42,27 @@
         <label>Previous runs <select id="runs"><option value="">Select a run</option></select></label>
         <p id="status">No run selected.</p><button type="button" id="retry">Retry failed run</button> <button type="button" id="delete-run" disabled>Delete selected story</button>
         <div class="preview"><video id="video" controls playsinline preload="metadata"></video></div>
+        <a id="download" href="#" download hidden>Download full video</a>
+        <details id="split-preview" hidden>
+          <summary id="split-summary">Preview suggested parts</summary>
+          <p id="split-note"></p>
+          <ul id="split-parts"></ul>
+          <div id="split-editor" hidden>
+            <label>Cut times (minutes:seconds, separated by commas)
+              <input id="cut-times" type="text" placeholder="1:30, 3:45.5" aria-describedby="cut-feedback">
+            </label>
+            <p id="cut-feedback" role="status"></p>
+            <button type="button" id="start-split" disabled>Split video</button>
+          </div>
+          <p id="split-status" role="status"></p>
+          <ul id="split-downloads"></ul>
+        </details>
         <h3>Story</h3><h4 id="story-title"></h4><p id="story-meta"></p><p id="story" class="story"></p><p><strong>Continuity note:</strong> <span id="continuity-note"></span></p><p id="evaluation" class="story"></p>
         <label>Story feedback <textarea id="story-note" rows="2" placeholder="Describe what to change"></textarea></label><button type="button" id="revise-story">Revise story</button>
         <div class="actions"><button type="button" class="primary" id="approve-story" disabled>Approve story and create video</button></div>
         <label>Subtitle position <textarea id="position-note" rows="2" placeholder="Move captions higher, middle, or lower"></textarea></label><button type="button" id="revise-position">Change position</button>
         <h3>Posting copy</h3><p>Edit the caption and pinned comment, then copy the comment when you post the video.</p><div id="copy"></div><button type="button" id="save-copy">Save copy edits</button>
-        <div class="actions"><button type="button" class="primary" id="approve">Approve video</button><a id="download" href="#" download>Download approved video</a></div>
+        <div class="actions"><button type="button" class="primary" id="approve">Approve video</button></div>
         <h3>YouTube publishing</h3><p id="youtube-connection">Checking YouTube connection…</p><a class="upload" id="connect-youtube" href="/api/v1/youtube/connect">Connect YouTube</a>
         <label>Visibility <select id="youtube-privacy"><option value="public">Public</option><option value="unlisted">Unlisted</option><option value="private">Private</option></select></label>
         <label><input type="checkbox" id="publish-on-approve"> Publish to YouTube when I approve this video</label>
@@ -55,6 +70,6 @@
       </section>
     </div>
   </main>
-  <script src="/static/app.js" defer></script>
+  <script src="/static/app.js?v=split-exports" defer></script>
 </body>
 </html>

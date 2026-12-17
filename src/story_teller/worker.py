@@ -6,12 +6,14 @@ from collections.abc import Callable
 from pathlib import Path
 
 from .service import connect
+from .split_export import process_next_split
 
 StageFn = Callable[[str, sqlite3.Connection, Path, sqlite3.Row, sqlite3.Row], None]
 STAGES = ("writing", "evaluating", "narrating", "timing", "rendering", "copy")
 
 
 def recover_interrupted(conn: sqlite3.Connection) -> None:
+    conn.execute("UPDATE split_exports SET status='queued' WHERE status='running'")
     conn.execute("UPDATE stage_attempts SET status='interrupted',ended_at=CURRENT_TIMESTAMP WHERE status='running'")
     conn.execute("UPDATE runs SET status='failed',error='Worker interrupted; retry this run' WHERE status IN ('working','writing','evaluating','narrating','timing','rendering','copy')")
     conn.commit()
@@ -68,7 +70,7 @@ def worker_loop(root: Path) -> None:
         try:
             while os.getppid() != 1:
                 with connect(root) as conn:
-                    worked = process_next_run(conn, root)
+                    worked = process_next_run(conn, root) or process_next_split(conn, root)
                 if not worked:
                     time.sleep(1)
         except KeyboardInterrupt:

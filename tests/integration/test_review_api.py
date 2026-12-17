@@ -128,3 +128,15 @@ def test_older_platform_copy_is_read_as_one_copy(tmp_path: Path):
         conn.execute("UPDATE revisions SET posting_copy_json=? WHERE id=(SELECT current_revision_id FROM runs WHERE id=?)", ('{"youtube":{"title":"Old title","caption":"Old caption","hashtags":["#story"]}}', run_id))
         conn.commit()
     assert TestClient(create_app(tmp_path)).get(f"/api/v1/runs/{run_id}/revisions/1").json()["posting_copy"]["title"] == "[Full-Story] Old title"
+
+
+def test_split_review_reads_the_selected_revisions_saved_captions(tmp_path: Path):
+    with connect(tmp_path) as conn:
+        conn.execute("INSERT INTO clips(id,path,sha256,duration,width,height) VALUES('c','clip','sha',1,320,240)")
+        run_id = create_run(conn, {}, 1)
+        conn.execute("UPDATE revisions SET video_path='preview.mp4',story='Who had called? I picked up.',captions_path='captions.json' WHERE run_id=?", (run_id,))
+    client = TestClient(create_app(tmp_path))
+    route = f"/api/v1/runs/{run_id}/revisions/1/suggested-parts?duration_ms=300000"
+    assert client.get(route).status_code == 422
+    (tmp_path / "captions.json").write_text('[{"text":"Who had called?", "start":0, "end":140}, {"text":"I picked up.", "start":142, "end":299}]')
+    assert client.get(route).json() == [{"end_ms": 141000, "ending": "Who had called?"}, {"end_ms": 300000, "ending": ""}]
