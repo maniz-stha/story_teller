@@ -179,7 +179,7 @@ async function request(path, options = {}) {
 function payload() {
   const form = $('#settings');
   return {
-    theme: form.theme.value, custom_theme: form.custom_theme.value || null,
+    story_format: form.story_format.value, theme: form.theme.value, custom_theme: form.custom_theme.value || null,
     target_duration: Number(form.target_duration.value), narration_speed: Number(form.narration_speed.value),
     tone: form.tone.value || null, perspective: form.perspective.value, audience: form.audience.value,
     language: form.language.value, premise: form.premise.value, avoid: form.avoid.value,
@@ -187,11 +187,18 @@ function payload() {
     posting_model: form.posting_model.value
   };
 }
+function updateFormat() {
+  const animated = $('#settings').story_format.value === 'animated_dialogue';
+  for (const id of ['pace-setting', 'library-setting', 'upload-setting']) $('#'+id).hidden = animated;
+  $('#animation-note').hidden = !animated;
+}
+$('#settings [name="story_format"]').onchange = updateFormat;
 function loadSettings(data) {
   const form = $('#settings');
   for (const [key, value] of Object.entries(data)) {
     if (form[key]) form[key].value = value ?? '';
   }
+  updateFormat();
 }
 async function models() {
   const options = await request('/models');
@@ -263,8 +270,17 @@ async function refresh(selectLatestReview = false) {
     if (currentRun !== runId || currentRevision !== revision.number) return;
     $('#story-title').textContent = detail.model_info?.story_title || '';
     $('#story-meta').textContent = detail.model_info?.word_count ? `${detail.model_info.word_count} words · ${Math.round(detail.model_info.estimated_duration_seconds)} seconds estimated` : '';
-    $('#story').textContent = detail.story || '';
-    $('#continuity-note').textContent = detail.summary || '';
+    $('#story').textContent = detail.dialogue
+      ? ['Plot', detail.dialogue.plan.plot.setup, detail.dialogue.plan.plot.turning_point,
+         detail.dialogue.plan.plot.resolution,
+         ...(detail.model_info?.cast_artwork ? ['Cast', ...detail.dialogue.plan.cast.map(
+           person => `${person.name} · ${detail.model_info.cast_artwork[person.name]} artwork · ${person.voice.replaceAll('_',' ')} voice`
+         )] : []), 'Dialogue',
+         ...detail.dialogue.turns.map(turn => `${turn.speaker}${turn.emotion && turn.emotion !== 'neutral' ? ` (${turn.emotion})` : ''}: ${turn.text}`)].join('\n\n')
+      : detail.story || '';
+    $('#continuity-note').textContent = [detail.summary, detail.model_info?.visual_plan
+      ? `Setting: ${detail.model_info.visual_plan.setting.replaceAll('_',' ')} · Props: ${detail.model_info.visual_plan.props.join(', ') || 'none'}`
+      : ''].filter(Boolean).join('\n');
     $('#evaluation').textContent = (detail.evaluation?.reasons || []).join(' • ');
     shownStatus = run.status;
     $('#copy').replaceChildren(...(detail.posting_copy ? [copyEditor(detail.posting_copy)] : []));
@@ -332,14 +348,16 @@ $('#generate').onclick = async () => {
   $('#generate').disabled = true;
   $('#generation-progress').textContent = 'Submitting video generation…';
   try {
-    let clipId = $('#library-clip').value || null;
-    const file = $('#run-clip').files[0];
+    const overrides = payload();
+    const animated = overrides.story_format === 'animated_dialogue';
+    let clipId = animated ? null : $('#library-clip').value || null;
+    const file = animated ? null : $('#run-clip').files[0];
     if (file) {
       const form = new FormData(); form.append('file', file);
       clipId = (await request('/clips', {method:'POST', body:form})).id;
       await clips();
     }
-    const run = await request('/runs', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({overrides:payload(),clip_id:clipId})});
+    const run = await request('/runs', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({overrides,clip_id:clipId})});
     $('#run-clip').value = '';
     currentRun = run.id; currentRevision = null; shownVideo = ''; shownStatus = null; $('#publish-on-approve').checked = false;
     await refresh();

@@ -64,14 +64,18 @@ def render_video(clip: Path, audio: Path, cues: list[CaptionCue], placement: Cap
     vf = f"scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height},ass='{escaped}'"
     try:
         subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-stream_loop", "-1", "-i", str(clip), "-i", str(audio), "-map", "0:v:0", "-map", "1:a:0", "-vf", vf, "-t", f"{duration:.6f}", "-r", "30", "-c:v", "libx264", "-preset", "fast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-movflags", "+faststart", str(temporary)], check=True)
-        probe = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,width,height:format=duration", "-of", "json", str(temporary)], capture_output=True, text=True, check=True)
-        data = json.loads(probe.stdout)
-        video = next(stream for stream in data["streams"] if stream["codec_type"] == "video")
-        audio_streams = sum(stream["codec_type"] == "audio" for stream in data["streams"])
-        output_duration = float(data["format"]["duration"])
-        if video["width"] != width or video["height"] != height or audio_streams != 1 or abs(output_duration - duration) > .1:
-            raise ValueError("Rendered media failed duration or stream validation")
-        temporary.replace(output)
-        return VideoInfo(output, output_duration, width, height, audio_streams)
+        return finish_video(temporary, output, duration, width, height)
     finally:
         temporary.unlink(missing_ok=True)
+
+
+def finish_video(temporary: Path, output: Path, duration: float, width: int, height: int) -> VideoInfo:
+    probe = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,width,height:format=duration", "-of", "json", str(temporary)], capture_output=True, text=True, check=True)
+    data = json.loads(probe.stdout)
+    video = next(stream for stream in data["streams"] if stream["codec_type"] == "video")
+    audio_streams = sum(stream["codec_type"] == "audio" for stream in data["streams"])
+    output_duration = float(data["format"]["duration"])
+    if video["width"] != width or video["height"] != height or audio_streams != 1 or abs(output_duration - duration) > .1:
+        raise ValueError("Rendered media failed duration or stream validation")
+    temporary.replace(output)
+    return VideoInfo(output, output_duration, width, height, audio_streams)

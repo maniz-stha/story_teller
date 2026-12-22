@@ -14,11 +14,12 @@
       <section class="card">
         <h2>Inputs</h2>
         <form id="settings">
+          <label>Story format <select name="story_format"><option value="narrated">Single narrator</option><option value="dialogue">Character dialogue (2–3 speakers)</option><option value="animated_dialogue">Animated stick-figure dialogue (2–3 speakers)</option></select></label>
           <label>Theme <select name="theme"><option value="random">Random</option><option>workplace drama</option><option>family conflict</option><option>everyday mystery</option><option>betrayal</option><option>wholesome surprise</option><option>AITAH - Am I The Asshole</option><option>other</option></select></label>
           <label>Custom theme <input name="custom_theme" maxlength="100" placeholder="For Other"></label>
-          <div class="row"><label>Target duration (seconds) <input name="target_duration" type="number" min="15"></label><label>Words per minute <input name="narration_speed" type="number" min="100" max="300"></label></div>
+          <div class="row"><label>Target duration (seconds) <input name="target_duration" type="number" min="15"></label><label id="pace-setting">Words per minute <input name="narration_speed" type="number" min="100" max="300"></label></div>
           <label>Tone override <input name="tone" maxlength="120" placeholder="Based on theme by default"></label>
-          <label>Perspective <input name="perspective" readonly></label>
+          <label>Single-narrator perspective <input name="perspective" readonly></label>
           <label>Audience <input name="audience" maxlength="100"></label>
           <label>Language <input name="language" readonly></label>
           <label>Optional premise <textarea name="premise" maxlength="1000" rows="2"></textarea></label>
@@ -26,8 +27,9 @@
           <label>Writing model <select name="writing_model"><option value="ollama/gemma4:12b">gemma4:12b · Ollama</option></select></label>
           <label>Evaluation model <select name="evaluation_model"><option value="ollama/gemma4:12b">gemma4:12b · Ollama</option></select></label>
           <label>Posting copy model <select name="posting_model"><option value="ollama/qwen3:4b-instruct">qwen3:4b-instruct · Ollama</option></select></label>
-          <label>Background video from library <select id="library-clip" disabled><option value="">Loading background videos…</option></select></label>
-          <label>Video for this story (optional) <input type="file" id="run-clip" accept="video/*"></label>
+          <label id="library-setting">Background video from library <select id="library-clip" disabled><option value="">Loading background videos…</option></select></label>
+          <p id="animation-note" hidden>Each character speaks in a separate voice at a conversational pace. The animation follows the conversation.</p>
+          <label id="upload-setting">Video for this story (optional) <input type="file" id="run-clip" accept="video/*"></label>
           <div class="actions"><button type="button" id="save">Save defaults</button><button type="button" class="primary" id="generate">Generate video</button></div>
           <p id="generation-progress" role="status" aria-live="polite">No video generation in progress.</p>
         </form>

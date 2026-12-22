@@ -1,3 +1,5 @@
+import hashlib
+import json
 import subprocess
 from pathlib import Path
 
@@ -12,12 +14,16 @@ from story_teller.speech import (
     synthesize,
     voice_reference,
 )
-from story_teller.story import StoryDraft
+from story_teller.story import Dialogue, StoryDraft
 
 
 def test_voice_selection_and_actual_duration(tmp_path: Path):
-    assert voice_reference("male").name == "male_voice_reference.mp3"
-    assert voice_reference("female").name == "female_voice_reference.mp3"
+    assert voice_reference("male").name == "male_voice-WilliamNeural.mp3"
+    assert voice_reference("female").name == "female_voice-ClaraNeural.mp3"
+    assert {voice_reference(voice).name for voice in ("female_clara", "female_yan", "male_sam", "male_william")} == {
+        "female_voice-ClaraNeural.mp3", "female_voice-YanNeural.mp3",
+        "male_voice-SamNeural.mp3", "male_voice-WilliamNeural.mp3",
+    }
     source = tmp_path / "source.wav"
     target = tmp_path / "target.wav"
     subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "sine=frequency=440:duration=1", "-y", str(source)], check=True)
@@ -28,15 +34,55 @@ def test_voice_selection_and_actual_duration(tmp_path: Path):
 def test_voice_copy_records_checksum(tmp_path: Path):
     copied = managed_voice(tmp_path, "female")
     assert copied.is_file()
-    assert copied.with_suffix(".sha256").read_text().strip() == "2efc0418b12521134dcc23f6705ef1a5a3304ae30a7992551f4268b6c8437245"
+    assert copied.with_suffix(".sha256").read_text().strip() == hashlib.sha256(voice_reference("female").read_bytes()).hexdigest()
 
 
 def test_existing_reference_without_checksum_is_registered(tmp_path: Path):
-    target = tmp_path / "voices" / "female_voice_reference.mp3"
+    target = tmp_path / "voices" / voice_reference("female").name
     target.parent.mkdir()
     target.write_bytes(voice_reference("female").read_bytes())
     assert managed_voice(tmp_path, "female") == target
     assert target.with_suffix(".sha256").is_file()
+
+
+def test_dialogue_uses_each_voice_and_turn_emotion(tmp_path: Path, monkeypatch):
+    from chatterbox.tts import ChatterboxTTS
+
+    dialogue = Dialogue.model_validate({
+        "plan": {"title": "The call", "summary": "A call changes their plans.",
+                 "plot": {"setup": "Two colleagues are waiting for a call.",
+                          "turning_point": "One hears surprising news from the other.",
+                          "resolution": "They decide to meet after the call."},
+                 "cast": [{"name": "Jo", "voice": "female_yan"}, {"name": "Ben", "voice": "male_sam"}]},
+        "turns": [{"speaker": "Jo", "text": "I trusted you with that confidential information!", "emotion": "angry"},
+                  {"speaker": "Ben", "text": "We finally won the impossible contract!", "emotion": "happy"},
+                  {"speaker": "Jo", "text": "Is that actually true this time?", "emotion": "surprised"},
+                  {"speaker": "Ben", "text": "I wish she could have seen.", "emotion": "sad"}],
+    })
+    spoken = []
+
+    class Model:
+        sr = 24000
+        conds = "builtin"
+
+        def prepare_conditionals(self, reference, **kwargs):
+            self.conds = Path(reference).name
+
+        def generate(self, text, **kwargs):
+            spoken.append((self.conds, text, kwargs["exaggeration"]))
+            return torch.full((1, 96000 if text.startswith("I trusted") else 12000), .15)
+
+    monkeypatch.setattr(ChatterboxTTS, "from_pretrained", lambda device: Model())
+    story = StoryDraft(script=dialogue.spoken_text(), summary=dialogue.plan.summary, narrator=None, dialogue=dialogue)
+    info = synthesize(story, {"Jo": voice_reference("female_yan"), "Ben": voice_reference("male_sam")},
+                      tmp_path / "narration.wav", None)
+    assert info.path.is_file()
+    first_start, first_end = json.loads(info.path.with_suffix(".turns.json").read_text())[0]
+    assert first_end - first_start <= 7 * 60 / 145 + .05
+    assert spoken == [("female_voice-YanNeural.mp3", "I trusted you with that confidential information!", .85),
+                      ("male_voice-SamNeural.mp3", "We finally won the impossible contract!", .72),
+                      ("female_voice-YanNeural.mp3", "Is that actually true this time?", .8),
+                      ("male_voice-SamNeural.mp3", "I wish she could have seen.", .62)]
 
 
 @pytest.mark.parametrize("oom_at", ["load", "generate"])
@@ -47,6 +93,7 @@ def test_mps_out_of_memory_retries_narration_on_cpu(tmp_path: Path, monkeypatch,
     cleared = []
 
     class FakeModel:
+        conds = None
         sr = 24000
 
         def __init__(self, device):

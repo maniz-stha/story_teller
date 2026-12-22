@@ -8,6 +8,7 @@ import sqlite3
 import subprocess
 import uuid
 from pathlib import Path
+from typing import Literal
 
 from fastapi import HTTPException, UploadFile
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -31,6 +32,7 @@ def selected_model(value: str) -> tuple[str, str]:
 
 class Settings(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
+    story_format: Literal["narrated", "dialogue", "animated_dialogue"] = "narrated"
     theme: str = "random"
     custom_theme: str | None = Field(default=None, max_length=100)
     target_duration: int = Field(default=180, ge=15)
@@ -91,18 +93,27 @@ TONE_BY_THEME = {
 def create_run(conn: sqlite3.Connection, overrides: dict[str, object], seed: int, clip_id: str | None = None) -> str:
     settings = Settings.model_validate({**get_settings(conn).model_dump(), **overrides})
     rng = random.Random(seed)
-    clips = [row[0] for row in conn.execute("SELECT id FROM clips WHERE active=1 ORDER BY id")]
-    if clip_id is not None and clip_id not in clips:
-        raise ValueError("Selected clip is unavailable")
-    if not clips:
-        raise ValueError("At least one uploaded clip is required")
+    animated = settings.story_format == "animated_dialogue"
     theme = rng.choice(THEMES) if settings.theme == "random" else settings.theme
     resolved = settings.model_dump()
     resolved["theme"] = settings.custom_theme if theme == "other" else theme
     resolved["tone"] = settings.tone or TONE_BY_THEME.get(theme, "believable, emotionally engaging")
+    if animated:
+        if clip_id is not None:
+            raise ValueError("Animated dialogue uses character artwork and cannot take a background clip")
+        resolved["narration_speed"] = 190
+        resolved["dialogue_playback_speed"] = 1
+    else:
+        clips = [row[0] for row in conn.execute("SELECT id FROM clips WHERE active=1 ORDER BY id")]
+        if clip_id is not None and clip_id not in clips:
+            raise ValueError("Selected clip is unavailable")
+        if not clips:
+            raise ValueError("At least one uploaded clip is required")
+        if clip_id is None:
+            clip_id = rng.choice(clips)
     run_id = uuid.uuid4().hex
     revision_id = uuid.uuid4().hex
-    conn.execute("INSERT INTO runs(id,status,inputs_json,seed,theme,clip_id,current_revision_id) VALUES(?,?,?,?,?,?,?)", (run_id, "queued", json.dumps(resolved), seed, resolved["theme"], clip_id or rng.choice(clips), revision_id))
+    conn.execute("INSERT INTO runs(id,status,inputs_json,seed,theme,clip_id,current_revision_id) VALUES(?,?,?,?,?,?,?)", (run_id, "queued", json.dumps(resolved), seed, resolved["theme"], clip_id, revision_id))
     conn.execute("INSERT INTO revisions(id,run_id,number) VALUES(?,?,1)", (revision_id, run_id))
     conn.commit()
     return run_id
@@ -136,7 +147,7 @@ def request_revision(conn: sqlite3.Connection, run_id: str, kind: str, note: str
             if not parent["audio_path"] or not parent["captions_path"]:
                 raise ValueError("Cannot reposition missing captions")
             placement = _placement_from_note(note, parent["placement"])
-            conn.execute("INSERT INTO revisions(id,run_id,number,kind,note,parent_id,story,summary,narrator,evaluation_json,audio_duration,placement,posting_copy_json,audio_path,captions_path,model_info_json) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (new_id, run_id, number, kind, note, parent["id"], parent["story"], parent["summary"], parent["narrator"], parent["evaluation_json"], parent["audio_duration"], placement, parent["posting_copy_json"], parent["audio_path"], parent["captions_path"], parent["model_info_json"]))
+            conn.execute("INSERT INTO revisions(id,run_id,number,kind,note,parent_id,story,summary,narrator,evaluation_json,audio_duration,placement,posting_copy_json,audio_path,captions_path,model_info_json,dialogue_json) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (new_id, run_id, number, kind, note, parent["id"], parent["story"], parent["summary"], parent["narrator"], parent["evaluation_json"], parent["audio_duration"], placement, parent["posting_copy_json"], parent["audio_path"], parent["captions_path"], parent["model_info_json"], parent["dialogue_json"]))
         else:
             conn.execute("INSERT INTO revisions(id,run_id,number,kind,note,parent_id,placement) VALUES(?,?,?,?,?,?,?)", (new_id, run_id, number, kind, note, parent["id"], parent["placement"]))
         conn.execute("UPDATE runs SET current_revision_id=?,status='queued',error=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=?", (new_id, run_id))

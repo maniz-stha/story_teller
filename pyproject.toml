@@ -25,6 +25,9 @@ story-teller = "story_teller.cli:main"
 [tool.hatch.build.targets.wheel]
 packages = ["src/story_teller"]
 
+[tool.hatch.build.targets.wheel.force-include]
+"assets/characters" = "story_teller/animation_scene/cast"
+
 [tool.ruff]
 line-length = 100
 

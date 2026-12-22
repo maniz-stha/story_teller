@@ -1,7 +1,10 @@
 import re
 from dataclasses import dataclass
 from difflib import SequenceMatcher
+from itertools import pairwise
 from pathlib import Path
+
+from .story import Dialogue
 
 
 @dataclass(frozen=True)
@@ -101,4 +104,31 @@ def group_cues(words: list[TimedWord], audio_duration: float) -> list[CaptionCue
             current = []
     if current:
         cues.append(CaptionCue(" ".join(w.text for w in current), current[0].start, min(audio_duration, current[-1].end)))
+    return cues
+
+
+def dialogue_cues(words: list[TimedWord], dialogue: Dialogue, bounds: list[tuple[float, float]]) -> list[CaptionCue]:
+    """Align the approved words to recognition anchors, bounded by each delivered take."""
+    original = [word for turn in dialogue.turns for word in turn.text.split()]
+    def normalized(word: str) -> str:
+        return re.sub(r"[^a-z0-9]", "", word.lower())
+    matcher = SequenceMatcher(None, [normalized(w) for w in original],
+                              [normalized(w.text) for w in words], autojunk=False)
+    anchors = {a+i: words[b+i].start for a, b, size in matcher.get_matching_blocks() for i in range(size)}
+    cues = []
+    offset = 0
+    for turn, (start, end) in zip(dialogue.turns, bounds, strict=True):
+        tokens = turn.text.split()
+        points = [(0, start)]
+        for i in range(1, len(tokens)):
+            t = anchors.get(offset+i)
+            if t is not None and points[-1][1] + .001 * (i - points[-1][0]) < t < end - .001 * (len(tokens) - i):
+                points.append((i, t))
+        points.append((len(tokens), end))
+        times: list[float] = []
+        for (i, left), (j, right) in pairwise(points):
+            times.extend(left + (right-left)*k/(j-i) for k in range(j-i))
+        times.append(end)
+        cues.extend(group_cues([TimedWord(w, times[i], times[i+1]) for i, w in enumerate(tokens)], end))
+        offset += len(tokens)
     return cues
