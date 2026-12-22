@@ -32,7 +32,24 @@ def migrate(conn: sqlite3.Connection) -> None:
     if version == 4:
         sql = (Path(__file__).parent / "migrations" / "0005.sql").read_text()
         conn.executescript("BEGIN IMMEDIATE;\n" + sql + "\nPRAGMA user_version=5;\nCOMMIT;")
-    elif version != 5:
+        version = 5
+    if version == 5:
+        sql = (Path(__file__).parent / "migrations" / "0006.sql").read_text()
+        with conn:
+            conn.execute("BEGIN IMMEDIATE")
+            if conn.execute("PRAGMA user_version").fetchone()[0] == 5:
+                conn.execute(sql)
+                conn.execute("PRAGMA user_version=6")
+        version = 6
+    if version == 6:
+        sql = (Path(__file__).parent / "migrations" / "0007.sql").read_text()
+        with conn:
+            conn.execute("BEGIN IMMEDIATE")
+            if conn.execute("PRAGMA user_version").fetchone()[0] == 6:
+                for statement in sql.splitlines():
+                    conn.execute(statement)
+                conn.execute("PRAGMA user_version=7")
+    elif version != 7:
         raise RuntimeError(f"Unsupported database version: {version}")
 
 

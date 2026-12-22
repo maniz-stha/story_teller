@@ -10,6 +10,7 @@ from fastapi.responses import FileResponse, RedirectResponse
 from pydantic import BaseModel, Field, StrictInt, ValidationError
 
 from . import youtube
+from .animation import renderer_home
 from .captions import CaptionCue
 from .posting import PostingCopy, full_story_title
 from .service import (
@@ -145,7 +146,10 @@ def router(root: Path) -> APIRouter:
     def start_run(request: RunRequest) -> dict[str, str]:
         with connect(root) as conn:
             try:
-                sync_clips(conn, root)
+                if request.overrides.get("story_format", get_settings(conn).story_format) != "animated_dialogue":
+                    sync_clips(conn, root)
+                else:
+                    renderer_home()
                 run_id = create_run(conn, request.overrides, secrets.randbits(31), request.clip_id)
             except (ValueError, ValidationError) as exc:
                 raise HTTPException(422, detail={"code": "invalid_run", "message": str(exc)}) from exc
@@ -184,7 +188,7 @@ def router(root: Path) -> APIRouter:
             if not row:
                 raise HTTPException(404, detail={"code": "revision_not_found", "message": "Revision not found"})
             result = dict(row)
-            for field in ("evaluation_json", "posting_copy_json", "model_info_json"):
+            for field in ("evaluation_json", "posting_copy_json", "model_info_json", "dialogue_json"):
                 result[field.removesuffix("_json")] = json.loads(result.pop(field)) if result[field] else None
             copy = result["posting_copy"]
             if isinstance(copy, dict) and "title" not in copy:

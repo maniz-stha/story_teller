@@ -23,6 +23,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="story-teller")
     parser.add_argument("command", choices=("preflight", "serve", "generate", "list", "status", "retry"))
     parser.add_argument("--data-root", type=Path, default=Path.home() / "Library/Application Support/StoryTeller")
+    parser.add_argument("--story-format", choices=("narrated", "dialogue", "animated_dialogue"))
     parser.add_argument("--theme")
     parser.add_argument("--premise")
     parser.add_argument("--duration", type=int)
@@ -35,6 +36,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0 if all(check.ok for check in checks) else 1
     if args.command == "generate":
         overrides = {}
+        if args.story_format: overrides["story_format"] = args.story_format
         if args.theme: overrides["theme"] = args.theme
         if args.premise: overrides["premise"] = args.premise
         if args.duration: overrides["target_duration"] = args.duration

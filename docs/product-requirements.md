@@ -8,7 +8,7 @@
 
 ## 1. Purpose
 
-Generate short, first-person story videos from a small set of inputs, with narration, timed subtitles, and randomly selected user-supplied background footage. The local app should ask for approval of the evaluated story before media production, then present the finished video for a second approval before download. After final approval, it should provide a video and posting copy for manual upload to YouTube Shorts, Instagram Reels, and TikTok.
+Generate short story videos in single-narrator or character-dialogue format from a small set of inputs, with narration, timed subtitles, and either user-supplied footage or animated stick figures. The local app should ask for approval of the evaluated story before media production, then present the finished video for a second approval before download. After final approval, it should provide a video and posting copy for manual upload to YouTube Shorts, Instagram Reels, and TikTok.
 
 ## 2. Goals and boundaries
 
@@ -24,7 +24,7 @@ Generate short, first-person story videos from a small set of inputs, with narra
 ### Out of scope for phase one
 
 - Scheduled or unattended generation, hosted execution, and automatic publishing.
-- Multiple character voices, languages other than English, or perspectives other than first person as validated production presets.
+- Animated character performances and languages other than English.
 - Stock footage sourcing, generated background footage, and automatic performance-driven optimization.
 
 **Success means** the owner can generate, review, revise, approve, and manually post a complete video without editing media files by hand. View counts are not a phase-one acceptance criterion: an AI story score cannot reliably predict audience engagement by itself.
@@ -42,6 +42,7 @@ All listed fields can be edited in saved settings and overridden for a run. Save
 
 | Field | Phase-one behavior and default |
 | --- | --- |
+| Story format | Single narrator by default. Character dialogue uses two or three distinct voices. Animated dialogue stages the approved turns with two or three of six stick figures and needs no clip. |
 | Theme | Randomly pick from **workplace drama, family conflict, everyday mystery, betrayal, wholesome surprise, AITAH - Am I The Asshole**. The user can choose any of those or enter **other** with a custom theme. Never pick `other` randomly. |
 | Target narration duration | 180 seconds by default, with a 15-second minimum and no upper limit. |
 | Narration speed | Target 260 spoken words per minute by default. This informs the script word budget and final audio duration; measure the produced audio before rendering. |
@@ -50,7 +51,7 @@ All listed fields can be edited in saved settings and overridden for a run. Save
 | Audience and language | General adult audience; conversational English. |
 | Optional premise | Blank by default; when supplied, it steers the plot. |
 | Recent plots or twists to avoid | Automatically derived from short summaries of prior stories; user can add exclusions for a run. The proposed initial source is approved stories. |
-| Narrator voice | Female by default. Use a male voice when the generated story explicitly has a male narrator. Store narrator identity with the story instead of guessing it later from the prose. Initial voice references are `samples/female_voice_reference.mp3` and `samples/male_voice_reference.mp3`; test their quality before production use. |
+| Narrator voice | Female by default. Use a male voice when the generated story explicitly has a male narrator. Store narrator identity with the story instead of guessing it later from the prose. Current narrator references are `samples/female_voice-ClaraNeural.mp3` and `samples/male_voice-WilliamNeural.mp3`; dialogue casts may also use Yan and Sam. |
 | Background clip | Random selection from the user's uploaded clip library. |
 | Intended platforms | The approved video and one shared posting copy can be manually posted to YouTube Shorts, Instagram Reels, and TikTok. Phase one does not publish. |
 
@@ -63,10 +64,12 @@ For AITAH, the original fictional narration begins “Am I the Asshole for…”
 ## 5. End-to-end workflow
 
 1. **Prepare:** The user uploads one or more background clips, sets defaults, and starts a run from the CLI or local web app. The app records the resolved input values and randomly selected theme for reproducibility.
-2. **Plan and write:** A story-writing agent creates a brief plot plan and first-person script. It records the narrator's intended identity and a concise plot/twist summary. The prompt includes recent stories to avoid, the selected theme, optional premise, tone, and word budget.
-3. **Evaluate and revise:** A separate story-evaluation step checks coherence, believable causality, opening hook, connected scenes, late climax, theme-appropriate payoff, adherence to inputs, and similarity to recent plots. A rejection should identify a specific unmet requirement. Deterministic checks cover required fields and approximate length. On failure, revise automatically with evaluator feedback, with a finite retry limit. If no draft passes, save a flagged story draft and a reason; do not continue to audio or silently mark the run complete.
+2. **Plan and write:** A story-writing agent creates a brief plot plan and first-person script. In dialogue format, it first writes the plot and casts the characters, then dramatizes that plot as speaker-labelled turns. It records the narrator's intended identity and a concise plot/twist summary. The prompt includes recent stories to avoid, the selected theme, optional premise, tone, and word budget.
+3. **Evaluate and revise:** A separate story-evaluation step checks dialogue fidelity to the plot, distinct and responsive character speech for dialogue stories, coherence, believable causality, opening hook, connected scenes, late climax, theme-appropriate payoff, adherence to inputs, and similarity to recent plots. A rejection should identify a specific unmet requirement. Deterministic checks cover required fields and approximate length. On failure, revise automatically with evaluator feedback, with a finite retry limit. If no draft passes, save a flagged story draft and a reason; do not continue to audio or silently mark the run complete.
 4. **Approve story:** Show the final evaluated story, title, summary, and evaluation. The owner may request a story revision or approve the current revision. Only approval of the latest passing revision starts media production; a revised story repeats this gate.
-5. **Narrate:** Choose the female or male local narrator voice from story metadata. Generate audio, measure its duration, and correct material duration or speech-quality problems before proceeding. The stored script and audio must remain associated with the same story version.
+Animated story review also shows the character artwork, voice assignments, setting, and props. The visual plan grounds document text in the accepted story and drives the room, foreground objects, and turn-based character actions. The final animation follows measured conversational timing, with speaker-focused shots, gesturing, and mouth movement.
+
+5. **Narrate:** Choose the local narrator voice from story metadata. For dialogue, use the assigned voice and non-spoken emotion cue for each turn, and speak only its text. The plot, speaker labels, and intended delivery appear in review. Generate audio, measure its duration, and correct material duration or speech-quality problems before proceeding. The stored script and audio must remain associated with the same story version.
 6. **Time subtitles:** Derive word timing from the *final* narration audio, after any speed adjustment. Compare the recognized words with the script and flag material omissions or additions. Default to groups of five to seven words, allowing shorter groups at pauses, sentence endings, or line-length limits. Save the timed subtitle data separately from its visual position.
 7. **Render:** Pick an uploaded clip randomly, mute its original audio, and fit it into a portrait frame. Use the final story-audio duration as the video duration: trim a longer background clip at that point; loop a shorter clip and trim the last repeat at that point. Mix the narration and burn in readable subtitles. Check the resulting video for valid audio, dimensions, subtitle presence, and an ending that matches the audio (allowing only frame/codec rounding).
 8. **Prepare posting copy:** Generate one shared title, caption, hashtag set, and pinned comment for manual posting. The caption invites a story-specific response; the pinned comment asks a concrete follow-up question. Show them with the video preview and keep them editable before approval. Engagement prompts do not enter the narration.
@@ -138,7 +141,7 @@ These are product calls for the draft PRD, not decisions already made by the own
 
 Current enhancement: approved videos can be published directly to a connected YouTube channel, with Public visibility by default, saved upload status, and resumable transfer. The shared posting title uses the approved story title with `[Full-Story] ` in front for YouTube and manual TikTok posting; the posting-copy model creates only the caption, hashtags, and pinned comment. The account setup and TikTok eligibility gap are documented in [publishing.md](publishing.md). The phase-one manual-export requirements above remain the baseline for other platforms.
 - Measure actual post performance, such as retention and completion rate, and use it to improve story selection and evaluation after enough examples exist.
-- Evaluate alternative local or cloud voices, stronger alignment, multiple character voices, music, and more deliberate background selection if the initial outputs show a need.
+- Evaluate alternative local or cloud voices, stronger alignment, additional character voices, music, and more deliberate background selection if the initial outputs show a need.
 
 ## 12. Open validation items
 

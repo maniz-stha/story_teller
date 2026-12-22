@@ -50,7 +50,7 @@ def generate_posting_copy(story: StoryDraft, llm: Ollama | OpenAI) -> PostingCop
         "choice, or consequence unique to this story; "
         "do not repeat the caption verbatim. Avoid generic engagement bait, requests for likes or follows, "
         "spoilers, and false claims. Each hashtag starts with # and contains no spaces. Return JSON only. "
-        f"Approved title: {story.title}. Story: {story.script}",
+        f"Approved title: {story.title}. Story: {story.review_text()}",
         GeneratedPostingCopy,
     )
     return PostingCopy(title=story.title, **generated.model_dump())

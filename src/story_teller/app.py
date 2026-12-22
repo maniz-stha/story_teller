@@ -10,8 +10,10 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from .animation import renderer_home
 from .api import router
 from .service import Settings, connect, get_settings, selected_model
+from .speech import voice_reference
 from .story import openai_api_key
 
 
@@ -31,6 +33,11 @@ def check_environment(data_root: Path | None = None) -> list[Check]:
     local = {model for provider, model in selected if provider == "ollama"}
     checks = [Check(name, bool(shutil.which(name)), f"{name} executable {'found' if shutil.which(name) else 'is required'}") for name in (("ollama",) if local else ()) + ("ffmpeg", "ffprobe")]
     checks.append(Check("python", sys.version_info[:2] == (3, 11), f"Python {sys.version_info.major}.{sys.version_info.minor} active; 3.11 required"))
+    if settings.story_format == "animated_dialogue":
+        try:
+            checks.append(Check("animation", True, str(renderer_home())))
+        except ValueError as exc:
+            checks.append(Check("animation", False, str(exc)))
     if local:
         try:
             response = httpx.get("http://127.0.0.1:11434/api/tags", timeout=2)
@@ -43,9 +50,10 @@ def check_environment(data_root: Path | None = None) -> list[Check]:
     if any(provider == "openai" for provider, _ in selected):
         has_key = bool(openai_api_key())
         checks.append(Check("openai_api_key", has_key, "OPENAI_API_KEY found" if has_key else "Set OPENAI_API_KEY in an ignored .env file"))
-    for narrator in ("female", "male"):
-        source = Path(__file__).resolve().parents[2] / "samples" / f"{narrator}_voice_reference.mp3"
-        checks.append(Check(f"{narrator}_voice", source.is_file(), str(source)))
+    voices = ("female_clara", "female_yan", "male_sam", "male_william") if settings.story_format != "narrated" else ("female", "male")
+    for voice in voices:
+        source = voice_reference(voice)
+        checks.append(Check(f"{voice}_voice", source.is_file(), str(source)))
     volume = data_root or Path.home() / "Library/Application Support/StoryTeller"
     while not volume.exists():
         volume = volume.parent
